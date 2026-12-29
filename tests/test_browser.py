@@ -646,6 +646,7 @@ def test_words_can_be_read_before_the_length_is_known():
 
 def test_an_ai_that_keeps_on_looking_is_stopped(folder, pretend, monkeypatch):
     pretend.length, pretend.video, allowed = 200, video_answer, options(pretend)
+    monkeypatch.setattr(mcp_server, "FIRST_PASS", 1e-6)                  # answer when all is done: each run is a new server
     (_, made), = run(folder, ("record_tab", {"whole_video": True}), **allowed)
     name = made[0].split("Recording name: ")[1].split("\n")[0]
     look, zoom = ("look_closer", {"recording": name, "see": [20]}), ("zoom", {"source": name, "seconds": 20})
