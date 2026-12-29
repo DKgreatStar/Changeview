@@ -641,3 +641,14 @@ def test_words_can_be_read_before_the_length_is_known():
     assert browser.find_transcript(page + below) == said == browser.find_transcript(page + below, 170)
     quiet = page + "\n6:00\nafter a long silence\n" + "\n".join(f"6:{n:02}\nmore {n}" for n in range(2, 40, 2))
     assert len(browser.find_transcript(quiet)) == 60       # a pause in the middle is not the end
+
+
+def test_an_ai_that_keeps_on_looking_is_stopped(folder, pretend, monkeypatch):
+    pretend.length, pretend.video, allowed = 200, video_answer, options(pretend)
+    (_, made), = run(folder, ("record_tab", {"whole_video": True}), **allowed)
+    name = made[0].split("Recording name: ")[1].split("\n")[0]
+    look, zoom = ("look_closer", {"recording": name, "see": [20]}), ("zoom", {"source": name, "seconds": 20})
+    looks = run(folder, *[look, zoom] * 6, look, zoom, **allowed)
+    assert [failed for failed, _ in looks] == [False] * 12 + [True] * 2 and "LIMIT REACHED" in looks[12][1][0]
+    monkeypatch.setattr(mcp_server, "NEW_QUESTION", -1)                  # the person asked something else
+    assert not any(failed for failed, _ in run(folder, *[look] * 14, **allowed))

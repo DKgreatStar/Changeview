@@ -103,6 +103,8 @@ CLOSER_TOKENS = 17_000       # most a look_closer answer may take: it stays in t
 MOMENT_LETTERS = 1000        # most words on screen for one moment in look_closer
 SHARP_SIZE = (800, 450)      # original pixels shown around words that were found on screen
 BEFORE, AFTER = 10, 35       # seconds shown around a time mark in look_closer: an AI rarely knows it exactly
+LOOKS_IN_A_ROW = 12          # close looks at one recording before the AI has to answer: each one rereads everything
+NEW_QUESTION = 60            # seconds without a look after which the person has probably asked something new
 MOST_SHARP = 6               # sharp pictures of found words in one look_closer
 FOUND_EACH = 3               # places where it was said, for one thing that was looked for
 SPECIFIC = 4                 # words on screen at up to this many times are worth pictures of the first two
@@ -1106,6 +1108,18 @@ def build_server(folders: list[str] | None = None, allow_screen: bool = False,
                 digests[key] = digest(folder, session.duration), lines, looks
             return folder, session, *digests[key]
 
+    close_looks: dict[str, list[float]] = {}
+
+    def use_a_look(recording: str) -> None:
+        """Count a close look, and stop an AI that keeps on looking. Three were too few: many answers got lost."""
+        now, before = time.monotonic(), close_looks.get(recording, [])
+        if before and now - before[-1] > NEW_QUESTION:
+            before = []
+        if len(before) >= LOOKS_IN_A_ROW:
+            raise ToolError("LIMIT REACHED: no more looks for this question, so that it stays cheap. Answer now with what "
+                            "you have, tell the user that you reached the limit, and say which answers you are not sure of.")
+        close_looks[recording] = [*before, now]
+
     @server.tool(annotations=READS, structured_output=False, meta={"anthropic/maxResultSizeChars": 500_000})
     @steady
     def whole_recording(
@@ -1464,6 +1478,7 @@ def build_server(folders: list[str] | None = None, allow_screen: bool = False,
             return [f"Close-up of {video.name} at {', '.join(name for name, _ in areas)}, {where}:",
                     to_picture(side_by_side(areas) if len(areas) > 1 else areas[0][1]), TOGETHER]
         recordings.load(source)
+        use_a_look(source)
         recordings.fetch(source, list(seconds) if isinstance(seconds, list) else [seconds])
         if (job := recordings.jobs.get(source)) and "use" in job and not job["done"].is_set() and not job["looked"]:
             raise ToolError(recordings.progress(source) + "Ask for this close-up again in a little while.")
@@ -1592,6 +1607,7 @@ def build_server(folders: list[str] | None = None, allow_screen: bool = False,
             raise ToolError("Give words to find, time marks to see, or both.")
         if Path(recording).suffix.lower() in VIDEO_TYPES:
             return moments_of_file(find_file(recording, roots), find, see)
+        use_a_look(recording)
         folder, session, whole, lines, looks = digest_of(recording)
         if not session.complete:
             recordings.fetch(recording, moments_needed(folder, find, see))
