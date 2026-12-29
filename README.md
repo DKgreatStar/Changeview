@@ -101,7 +101,7 @@ Each mode is its own small server, so the AI only pays for the tools it needs.
 
 ## Good to know
 
-- Going through every moment of a long video still takes time: 1 to 6 minutes for 16 to 24 minutes of video, and 15 to 20 minutes for two hours. You can
+- Going through every moment of a long video still takes time: 1 to 6 minutes for 16 to 24 minutes of video, and about 20 minutes for two hours. You can
   ask questions meanwhile.
 - ChangeView is built to save money. Some jobs take longer than with screenshots, such as reading quick captions.
 - Web mode works with Chrome and Edge, and cannot read inside embedded frames such as some payment boxes.

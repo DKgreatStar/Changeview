@@ -207,6 +207,7 @@ seen and not said. Two graders who did not know the setups gave points, 101 at m
 - **Live, with an AI**, one spoken and one visual question about a 21-minute video: 56, 37 and 35 seconds, against 73 with 0.11, all right. The first run had a
   browser window that was still loading. In the second the AI gave the title where the tool wanted a name, which cost four calls. Titles work since then.
 - The text of a recording full of words, such as a spreadsheet, is made in 1.5 seconds instead of more than 100.
+- A video of 1:57 hours: words after 10 seconds, a chosen moment 10 seconds later, all 1,500 moments after 21 minutes, with other work running.
 - YouTube's Skip button was pressed five times on real adverts.
 
 **Version 0.11 on real YouTube pages** (29 December 2026). Three videos: 5 and 21 minutes of drawing, and a 21-minute screen recording that had never
