@@ -23,7 +23,7 @@ Same task, same AI model, same accuracy, lower price.
 | Looking things up on real websites | 6 of 6, both | $0.0217 | **$0.0118** | **46%** |
 
 **Long videos.** The usual cheap way is to send pictures at even intervals together with the subtitles. On five YouTube videos of 5 to 24 minutes,
-video mode cost **28% less** than that and got **more right**: 38.5 of 50 questions about what was on screen, against 25.5. For videos of 80 minutes and
+video mode cost **26% less** than that and got **more right**: 38.5 of 50 questions about what was on screen, against 25. For videos of 80 minutes and
 more, a chat of 24 questions cost $0.02 to $0.06 instead of $0.14 to $0.16, with accuracy within about a point.
 
 <sub>Price of the whole job with Claude Haiku 5.5, one run per task for websites and captions, one to three runs per long video. ChangeView is

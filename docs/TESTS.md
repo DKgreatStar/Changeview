@@ -196,10 +196,10 @@ seen and not said. Two graders who did not know the setups gave points, 101 at m
 |---|---|---|---|---|---|
 | **Video mode 0.12** | **79.1** | **38.5** | **$0.0459** | **370,000** | **3 to 5** |
 | ChangeView 0.11 | 79.1 | 37.5 | $0.0714 | 1,454,000 | 4 to 13 |
-| 48 even pictures and the subtitles | 59.5 | 25.5 | $0.0635 | 439,000 | 3 |
+| 48 even pictures and the subtitles | 58.9 | 25 | $0.0623 | 439,000 | 3 |
 
 - One or two runs per video and setup, averaged. Single runs differ by several points. On the two new videos, the video mode got 28.25 and 34 points of 40, version
-  0.11 got 29.5 and 30.5, and the pictures 23.25 (one run).
+  0.11 got 29.5 and 30.5, and the pictures 23.25 and 22.
 - The old videos were recorded again for 0.12, so its pictures of them are not the very same ones.
 - The standard mode has the same new pictures. With them it got 44.75 of 61 points for $0.0316 on the three old videos, in one round: cheaper than 0.11 (about 49 points,
   $0.0444), but lower. For long videos, use the video mode.
