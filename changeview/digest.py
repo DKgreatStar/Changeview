@@ -24,6 +24,7 @@ SCREEN_SHARE = 0.15              # room for words on screen that is always there
 WHOLE = 45_000                   # tokens up to which words on screen may fill the text when speech is shorter
 LEAST_MORE = 300                 # letters left out of one stretch before that is worth saying
 SHORT = 45                       # a shorter line is a heading, label, bullet or caption, not running text
+FURNITURE = 0.2                 # words read in more than this share of all looks belong to the program, not to the moment
 PART_LETTERS = 44_000            # one part, for apps that put longer answers into a file
 
 
@@ -230,12 +231,51 @@ def where_shown(lines: list[Line], words: str) -> list[Line]:
     return found + ([last] if last else [])
 
 
-def digest(folder: Path, duration: float) -> Digest:
+TIME = re.compile(r"(?:\d{1,2}:)?\d{1,3}:\d{2}")
+
+
+def to_seconds(mark: str) -> int:
+    seconds = 0
+    for part in mark.strip().split(":"):
+        seconds = 60 * seconds + int(part)
+    return seconds
+
+
+def passages(text: str, words: list[str], most: int = 8) -> str:
+    """The half minutes of a digest that fit these words best, for an AI with one question."""
+    blocks = [(block, {stem(w) for w in words_of(block)}, block.lower()) for block in re.split(r"(?m)^(?=\[)", text) if block.strip()]
+    times = {to_seconds(w) // STEP for w in words if TIME.fullmatch(w.strip())}       # an AI also gives times it was asked about
+    wanted = [(phrase.lower().strip(), {stem(w) for w in words_of(phrase)}) for phrase in words if not TIME.fullmatch(phrase.strip())]
+    stems = set().union(*(s for _, s in wanted)) if wanted else set()
+    rare = {s: 1 / n for s in stems if (n := sum(s in there for _, there, _ in blocks))}     # a word that is everywhere says little
+    points = [(sum(rare.get(s, 0) for s in stems & there) + sum(1 for phrase, _ in wanted if " " in phrase and phrase in low)
+               + (2 if to_seconds(blocks[n][0][1:].partition("]")[0]) // STEP in times else 0), -n)
+              for n, (_, there, low) in enumerate(blocks)]
+    best = sorted(-n for score, n in sorted(points, reverse=True)[:most] if score > 0)
+
+    def fitting(block: str) -> str:            # what was said in full, of the words on screen only those asked for
+        said, mark, screen = block.partition("\nON SCREEN: ")
+        shown = [part for part in screen.strip().split(" / ") if stems & {stem(w) for w in words_of(part)}]
+        return said.rstrip() + (mark + " / ".join(shown) if shown else "") + "\n"
+    return "".join(fitting(blocks[n][0]) for n in best)
+
+
+def without_furniture(lines: list[Line], looks: int) -> list[Line]:
+    """Without the words that are on screen nearly all the time, such as the menus of a program."""
+    seen: dict[str, set[float]] = {}
+    for line in lines:
+        seen.setdefault("".join(line.words), set()).add(line.t)
+    return [line for line in lines if len(seen["".join(line.words)]) <= max(FURNITURE * looks, 3)]
+
+
+def digest(folder: Path, duration: float, screen_room: int | None = None) -> Digest:
+    """screen_room: least tokens for words on screen, when they may not fill the text up to WHOLE."""
     speech, lines, looks = read_backup(folder)
     lines = new_lines(lines)
     weigh(lines, speech)
     said = sum(cost(text) for _, text in speech)
-    kept = within(lines, int(max(SCREEN_SHARE * said, WHOLE - (1 + SCREEN_SHARE) * said)))
+    room = WHOLE - (1 + SCREEN_SHARE) * said if screen_room is None else screen_room
+    kept = within(lines, int(max(SCREEN_SHARE * said, room)))
     shown_ids = {id(line) for line in kept}
     missing = [line for line in lines if line.worth > 0 and id(line) not in shown_ids]
     lines = kept

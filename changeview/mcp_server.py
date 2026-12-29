@@ -43,7 +43,7 @@ from .config import Config, private_folder
 from .control import Hands, Outcome, Step, check_page, page_problems, read_news
 from .frames import (IMAGE_TYPES, Frame, list_screenshots, look_times, open_grabber, read_image, timed_name,
                      write_image)
-from .digest import STEP, Digest, all_words, cost, digest, read_backup, short_clock, where_shown
+from .digest import STEP, Digest, all_words, without_furniture, cost, digest, read_backup, short_clock, where_shown
 from .overview import difference, feature, overview
 from .pipeline import Pipeline, Session, describe, process
 from .textreader import TextReader
@@ -1111,19 +1111,21 @@ def build_server(folders: list[str] | None = None, allow_screen: bool = False,
     digests: dict[tuple[str, int], tuple[Digest, list, list[float]]] = {}
     digest_lock = threading.Lock()
 
-    def digest_of(recording: str) -> tuple[Path, Session, Digest, list, list[float]]:
+    lean = (parts or {}).get("lean")           # the video mode's own sizes: letters, room for words on screen
+
+    def digest_of(recording: str, full: bool = False) -> tuple[Path, Session, Digest, list, list[float]]:
         """(folder, session, its digest, readable lines on screen, times it was looked at), worked out once."""
         folder = recordings.load(recording)
         session = Session.load(folder)
         if not (folder / "backup" / "index.db").exists():
             raise ToolError("The searchable backup is turned off in this server's settings.")
-        key = recording, session.frames_examined if not session.complete else -1
+        key = recording, session.frames_examined if not session.complete else -1, full
         with digest_lock:                      # several parts are often asked for at once
             if key not in digests:
                 if len(digests) > 3:
                     digests.clear()
                 _, lines, looks = read_backup(folder)
-                digests[key] = digest(folder, session.duration), lines, looks
+                digests[key] = digest(folder, session.duration, lean["screen_room"] if lean and not full else None), lines, looks
             return folder, session, *digests[key]
 
     close_looks: dict[str, list[float]] = {}
@@ -1165,6 +1167,9 @@ def build_server(folders: list[str] | None = None, allow_screen: bool = False,
                "marks from above, to see what something looked like there. Up to about ten things fit. Then "
                "answer. Every call rereads all of the above, so do not look again just to be surer. Each new message "
                "of the user may need a new look: never answer that you could not see something without looking.")
+        if lean:
+            end = ("\nThat is everything said. For what only pictures can tell, make ONE call of look_closer with the times and words "
+                   "for all your questions together, then answer.")
         if not session.complete:
             end += ("\n" + recordings.progress(recording) + "So words that were on screen are still missing above. You "
                     "do not have to wait and need not read this again: look_closer looks at any moment right away. If "
@@ -1569,7 +1574,7 @@ def build_server(folders: list[str] | None = None, allow_screen: bool = False,
 
         full = config.small_width              # the width that positions for zoom refer to
         large = tile(main, full, full)
-        if not kept:
+        if not kept or lean:
             return large
         strip = np.hstack([tile(look, full // STRIP_TILES, full // STRIP_TILES) for look in kept])
         width = max(large.shape[1], strip.shape[1])
@@ -1647,6 +1652,7 @@ def build_server(folders: list[str] | None = None, allow_screen: bool = False,
         answer: Answer = []
         tokens, covered, skipped, sharp, second, shown_looks = 0, -1.0, [], {}, [], set()
         most_sharp = MOST_SHARP // 2 if see else MOST_SHARP    # the marks bring pictures of their own
+        fresh = without_furniture(lines, len(looks)) if lean else lines
         assistant = Assistant(folder, None)
         try:
             for words in find[:2 * MOST_MOMENTS_CLOSER]:
@@ -1693,7 +1699,7 @@ def build_server(folders: list[str] | None = None, allow_screen: bool = False,
                 start, end = max(t - BEFORE, covered + 0.001, 0), t + AFTER
                 start = min(start, t)
                 inside = sorted({look for look in looks if start <= look <= end} | {here}) if looks else []
-                words = all_words(lines, start, end)[:MOMENT_LETTERS] or (
+                words = all_words(fresh, start, end)[:lean["letters"] if lean else MOMENT_LETTERS] or (
                     "not read yet, so go by the picture." if recordings.still_reading(recording, start, end) else
                     "No readable words.")
                 text = f"{short_clock(max(start, 0))} to {short_clock(min(end, session.duration))}, on screen: {words}"
@@ -1712,6 +1718,8 @@ def build_server(folders: list[str] | None = None, allow_screen: bool = False,
         if not session.complete:
             answer.append(recordings.progress(recording) + "The moments above were looked at first. Words that were "
                           "only on screen elsewhere may not have been found yet: say so if an answer depends on it.")
+        if lean:
+            return answer + ["Words were read at full size, so trust them over a blurry picture. Answer now, unless an answer is still missing."]
         return answer + ["The words above were read from the screen at full size, so small print that looks blurry in a "
                          "picture needs no zoom to confirm it: give those words as the answer. Now answer. Look again "
                          "only if an answer the user asked for is still missing and you know a better place to look: "
@@ -1719,8 +1727,8 @@ def build_server(folders: list[str] | None = None, allow_screen: bool = False,
                          "sure. For the user's next message you can look again."]
 
     if parts is not None:
-        parts.update(open_recording=open_recording, whole_recording=whole_recording, look_closer=look_closer, zoom=zoom,
-                     home=home, **({"record_tab": record_tab} if allow_browser else {}))
+        parts.update(digest_of=digest_of, progress=recordings.progress, open_recording=open_recording, whole_recording=whole_recording, look_closer=look_closer,
+                     zoom=zoom, home=home, **({"record_tab": record_tab} if allow_browser else {}))
     return server
 
 

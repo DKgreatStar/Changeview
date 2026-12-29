@@ -63,6 +63,14 @@ def test_the_title_works_where_a_name_is_asked_for(folder, pretend):  # noqa: F8
     assert results[0][1][0].endswith("\n") and results[0][1][0].split("\n")[0] == results[6][1][0].split("\n")[0]
 
 
+def test_one_question_gets_a_short_answer(folder, pretend):  # noqa: F811
+    pretend.length, pretend.video = 200, video_answer
+    port = {"browser_port": options(pretend).get("browser_port", 9222)}
+    _, (whole, none) = use(folder, ("open_video", {"video": "orders"}), ("open_video", {"video": "orders", "find": ["giraffe"]}), **port)
+    assert not whole[0] and not none[0]
+    assert "Nothing fits those words, so here is the whole text." in "\n".join(p for p in none[1] if isinstance(p, str))
+
+
 def test_the_same_tab_is_not_prepared_twice(folder, pretend):  # noqa: F811
     pretend.length, pretend.video = 200, video_answer
     port = {"browser_port": options(pretend).get("browser_port", 9222)}

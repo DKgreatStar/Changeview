@@ -81,3 +81,21 @@ def test_a_screen_full_of_words_that_stay_is_read_quickly():
     began = time.monotonic()
     kept = dg.new_lines(lines)
     assert time.monotonic() - began < 5 and kept == lines[:80]
+
+
+def test_a_question_gets_only_the_parts_that_fit():
+    text = "".join(f"[{n}:00] we talk about the weather\nON SCREEN: File / Home / Price {n} euros\n" for n in range(40))
+    text = text.replace("[7:00] we talk about the weather", "[7:00] now the coupon gives ten percent")
+    found = dg.passages(text, ["coupon code", "ten percent"])
+    assert found == "[7:00] now the coupon gives ten percent\n"            # words on screen only where they fit
+    assert "Price 12 euros" in dg.passages(text, ["Price 12"]) and "File" not in dg.passages(text, ["Price 12"])
+    assert dg.passages(text, ["giraffe"]) == "" == dg.passages(text, [])
+    assert dg.passages(text, ["12:10"]).startswith("[12:00]") and dg.passages(text, ["12:10"]).count("[") == 1
+    assert dg.passages(text, ["weather"]).count("[") == 8
+
+
+def test_menus_that_are_always_there_are_left_out():
+    menu = [dg.Line(float(t), "File Home Insert", 0, 0, 12, ["file", "home", "insert"]) for t in range(40)]
+    news = [dg.Line(12.0, "Total 512", 0, 90, 12, ["total", "512"])]
+    assert dg.without_furniture(menu + news, 40) == news
+    assert dg.without_furniture(menu[:3], 3) == menu[:3]                       # a short recording has no furniture yet
