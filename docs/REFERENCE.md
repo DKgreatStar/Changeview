@@ -22,7 +22,7 @@ python -P -m changeview browser https://www.youtube.com
 
 | Tool | What it does |
 |---|---|
-| `open_video` | Everything said and the words on screen, as text with times. Works while the video is still being prepared |
+| `open_video` | Everything said and the most telling words on screen, as text with times. With `find`, for one or two questions, only the parts that fit. Works while the video is still being prepared |
 | `look_closer` | For each time asked about: one sharp picture, small ones of what else was shown around it, and the words on screen |
 | `zoom` | A part of such a picture at full size, at one or several times |
 

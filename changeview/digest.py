@@ -241,8 +241,10 @@ def to_seconds(mark: str) -> int:
     return seconds
 
 
-def passages(text: str, words: list[str], most: int = 8) -> str:
-    """The half minutes of a digest that fit these words best, for an AI with one question."""
+def passages(text: str, words: list[str], most: int = 6) -> str:
+    """The half minutes of a digest that fit these words best, each with the one after it, for an AI with one question.
+
+    Without the one after it, an AI missed 'I recommend' right behind the found words and said there was no recommendation."""
     blocks = [(block, {stem(w) for w in words_of(block)}, block.lower()) for block in re.split(r"(?m)^(?=\[)", text) if block.strip()]
     times = {to_seconds(w) // STEP for w in words if TIME.fullmatch(w.strip())}       # an AI also gives times it was asked about
     wanted = [(phrase.lower().strip(), {stem(w) for w in words_of(phrase)}) for phrase in words if not TIME.fullmatch(phrase.strip())]
@@ -251,7 +253,8 @@ def passages(text: str, words: list[str], most: int = 8) -> str:
     points = [(sum(rare.get(s, 0) for s in stems & there) + sum(1 for phrase, _ in wanted if " " in phrase and phrase in low)
                + (2 if to_seconds(blocks[n][0][1:].partition("]")[0]) // STEP in times else 0), -n)
               for n, (_, there, low) in enumerate(blocks)]
-    best = sorted(-n for score, n in sorted(points, reverse=True)[:most] if score > 0)
+    best = {-n for score, n in sorted(points, reverse=True)[:most] if score > 0}
+    best = sorted(best | {n + 1 for n in best if n + 1 < len(blocks)})
 
     def fitting(block: str) -> str:            # what was said in full, of the words on screen only those asked for
         said, mark, screen = block.partition("\nON SCREEN: ")

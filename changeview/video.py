@@ -61,9 +61,10 @@ def build_video_server(folders: list[str] | None = None, sessions: str | None = 
             found = passages(text.text, find)
             if found:
                 more = "" if session.complete else "\n" + parts["progress"](name) + "Words on screen may still be missing."
-                return [f"Name of this video: {name}\n{notes}{session.source}, {short_clock(session.duration)} long. The parts that fit "
-                        f"best, said and on screen:\n{found}{more}\nIf the answer is not here: look_closer shows any time, open_video "
-                        "without find gives the whole text."]
+                return [f"Name of this video: {name}\n{notes}{session.source}, {short_clock(session.duration)} long. ONLY the parts that "
+                        f"fit those words best, said and on screen:\n{found}{more}\nMuch more was said that is not shown here, so never conclude "
+                        "that something was not said. If the answer is not clearly here, call open_video without find for the whole text. "
+                        "look_closer shows any time."]
             notes += "Nothing fits those words, so here is the whole text.\n"
         return [f"Name of this video: {name}\n{notes}"] + do("whole_recording", name, part)
 

@@ -120,6 +120,9 @@ shown, in pictures too small to read. A closer look now gives the asked time as 
 was shown around it. That is a third fewer tokens and spares most zooms, each of which would make the AI reread everything. Only the asked times and a little after
 them are loaded first, and the answer does not wait longer than 3 seconds for the words in them. Three tools with short descriptions do the rest.
 
+**One question, a few parts of the text.** Most questions need a minute of a video, not all of it. For those the AI gives words that fit, and gets only
+the half minutes around them. Each comes with the part after it, and the answer says that much more was said. For a summary it still gets everything.
+
 **Web mode: few steps, small steps.** Everything said so far is reread at every step, so the number of steps matters most. In the web
 mode the AI gets the whole page once as text, also what is further down, and names things instead of giving positions, so
 it never scrolls or looks for a place. It can send up to 60 actions at once with looks in between. A name has to fit one thing only.
