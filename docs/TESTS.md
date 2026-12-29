@@ -188,6 +188,27 @@ the steps of the drawing and answered questions about things that are only visib
 ChangeView was clearly better at details, but plain pictures described the order of the work better, and for less money. In one video ChangeView
 left out whole stages. The pictures came without subtitles, and pictures with subtitles were not tested.
 
+**Video mode, version 0.12** (29 December 2026). Five YouTube videos of 5 to 24 minutes: the three below, and two that had never been used, an Excel lesson
+and an origami lesson in which nothing is said. Claude Haiku 5.5 described the course of each video in steps and answered 10 questions about things that were
+seen and not said. Two graders who did not know the setups gave points, 101 at most:
+
+| | Points | Right answers of 50 | Price, five videos | Tokens | Steps per video |
+|---|---|---|---|---|---|
+| **Video mode 0.12** | **79.1** | **38.5** | **$0.0459** | **370,000** | **3 to 5** |
+| ChangeView 0.11 | 79.1 | 37.5 | $0.0714 | 1,454,000 | 4 to 13 |
+| 48 even pictures and the subtitles | 59.5 | 25.5 | $0.0635 | 439,000 | 3 |
+
+- One or two runs per video and setup, averaged. Single runs differ by several points. On the two new videos, the video mode got 28.25 and 34 points of 40, version
+  0.11 got 29.5 and 30.5, and the pictures 23.25 (one run).
+- The old videos were recorded again for 0.12, so its pictures of them are not the very same ones.
+- The standard mode has the same new pictures. With them it got 44.75 of 61 points for $0.0316 on the three old videos, in one round: cheaper than 0.11 (about 49 points,
+  $0.0444), but lower. For long videos, use the video mode.
+- In the origami video nobody says anything. All setups were weak at describing its steps there: 4 to 7 of 10.
+- **Live, with an AI**, one spoken and one visual question about a 21-minute video: 56, 37 and 35 seconds, against 73 with 0.11, all right. The first run had a
+  browser window that was still loading. In the second the AI gave the title where the tool wanted a name, which cost four calls. Titles work since then.
+- The text of a recording full of words, such as a spreadsheet, is made in 1.5 seconds instead of more than 100.
+- YouTube's Skip button was pressed five times on real adverts.
+
 **Version 0.11 on real YouTube pages** (29 December 2026). Three videos: 5 and 21 minutes of drawing, and a 21-minute screen recording that had never
 been used to improve ChangeView. For each, Claude Haiku 5.5 described the course in steps and answered 10 questions about things that were seen and
 not said. Two graders who did not know the setups gave points, 61 at most:

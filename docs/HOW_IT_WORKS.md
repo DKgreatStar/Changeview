@@ -115,6 +115,11 @@ every change, so an error message that is gone after half a second is reported t
 of the small picture. The scripts are fixed, passwords are never read out, and a page's "Are you sure?"
 box is answered with Cancel unless the AI says otherwise.
 
+**Video mode: one sharp picture instead of six small ones.** Records of real chats showed that 43 of 46 zooms went back to a moment the AI had just been
+shown, in pictures too small to read. A closer look now gives the asked time as one picture 960 pixels wide, with up to four small ones below it for what else
+was shown around it. That is a third fewer tokens and spares most zooms, each of which would make the AI reread everything. Only the asked times and a little after
+them are loaded first, and the answer does not wait longer than 3 seconds for the words in them. Three tools with short descriptions do the rest.
+
 **Web mode: few steps, small steps.** Everything said so far is reread at every step, so the number of steps matters most. In the web
 mode the AI gets the whole page once as text, also what is further down, and names things instead of giving positions, so
 it never scrolls or looks for a place. It can send up to 60 actions at once with looks in between. A name has to fit one thing only.
@@ -178,6 +183,7 @@ of the text and icon edges may be missing.
 | `captions.py` | Camera shots and burned-in captions of moving videos |
 | `control.py` | Clicks, typing, brief messages and page checks |
 | `web.py` | The web mode: its tools, steps by name, and telling what changed as text |
+| `video.py` | The video mode: three tools for long videos |
 | `desktop.py` | The desktop mode: its tools, and what changed on the screen |
 | `tight.py` | A sharp picture without empty space, and the way back to real positions |
 | `page.py` | The page as text, and finding things by name |

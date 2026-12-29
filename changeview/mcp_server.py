@@ -92,6 +92,8 @@ PUBLISH_SECONDS = 2          # between moments at which others can read what a r
 SHORT_VIDEO = 40             # moments: a video with fewer is soon done, so the AI may as well wait
 FETCH_SECONDS = 25           # for moments that are asked for before the recording got to them
 FETCH_LOOKS = 20             # the most of those for one call: each takes about a second
+READ_SECONDS = 3             # wait no longer for the words in them: the pictures are sharp enough to read
+FETCH_AROUND = (8, 20)       # seconds after a time mark that are loaded with it
 WHOLE_EVERY, WHOLE_LOOKS = 4, 1500     # for a whole video: seconds between looks, and the most looks
 TOGETHER = ("Every further look rereads everything so far. If this shows it, answer now; if not, say what you "
             "found and that you are not sure.")
@@ -104,6 +106,7 @@ CLOSER_TOKENS = 17_000       # most a look_closer answer may take: it stays in t
 MOMENT_LETTERS = 1000        # most words on screen for one moment in look_closer
 SHARP_SIZE = (800, 450)      # original pixels shown around words that were found on screen
 BEFORE, AFTER = 10, 35       # seconds shown around a time mark in look_closer: an AI rarely knows it exactly
+STRIP_TILES = 4              # small pictures under the large one of a moment
 LOOKS_IN_A_ROW = 12          # close looks at one recording before the AI has to answer: each one rereads everything
 NEW_QUESTION = 60            # seconds without a look after which the person has probably asked something new
 MOST_SHARP = 6               # sharp pictures of found words in one look_closer
@@ -542,11 +545,19 @@ class Recordings:
         if len(places) > FETCH_LOOKS:              # evenly from all that was asked for
             places = [places[int(i * len(places) / FETCH_LOOKS)] for i in range(FETCH_LOOKS)]
         job["wanted"] += places
-        give_up = time.monotonic() + FETCH_SECONDS
+        give_up, seen = time.monotonic() + FETCH_SECONDS, 0.0
         while time.monotonic() < give_up and not job["done"].is_set() and not job["ended"].is_set():
-            if all(i in job["looked"] for i in places) and not job["unread"].intersection(places):
-                return
+            if all(i in job["looked"] for i in places):
+                seen = seen or time.monotonic()
+                if not job["unread"].intersection(places) or time.monotonic() - seen > READ_SECONDS:
+                    return
             time.sleep(0.1)
+
+    def still_reading(self, name: str, start: float, end: float) -> bool:
+        """Whether words that were on screen then are still being read."""
+        job = self.jobs.get(name)
+        return bool(job and job.get("grid") and not job["done"].is_set()
+                    and any(start <= i * job["grid"][0] <= end for i in list(job["unread"])))
 
     def progress(self, name: str) -> str:
         """What to tell the AI about a recording that is still being made. Empty when it is complete."""
@@ -940,7 +951,8 @@ def video_moment(link: browser.TabLink, t: float, first: np.ndarray | None,
 def build_server(folders: list[str] | None = None, allow_screen: bool = False,
                  sessions: str | None = None, config: Config | None = None,
                  allow_browser: bool = False, browser_port: int = browser.PORT,
-                 allow_control: bool = False) -> MCPServer:
+                 allow_control: bool = False, parts: dict[str, Callable] | None = None) -> MCPServer:
+    """`parts` receives the functions that the video mode offers under fewer and shorter descriptions."""
     config = config or Config()
     roots = allowed_folders(folders)
     home = Path(sessions).expanduser() if sessions else Path.home() / ".changeview" / "recordings"
@@ -1378,8 +1390,11 @@ def build_server(folders: list[str] | None = None, allow_screen: bool = False,
                 job["usable"].wait(WAIT_SECONDS)
                 if job["usable"].is_set() and not job["done"].wait(20 if job.get("planned", SHORT_VIDEO + 1) <= SHORT_VIDEO else 1):
                     early = Session.load(recordings.load(name))
-                    if any("No speech" in w for w in early.warnings):       # then the pictures are all there is
-                        job["done"].wait(WAIT_SECONDS - 5)
+                    until = time.monotonic() + WAIT_SECONDS - 5
+                    while any("No speech" in w for w in early.warnings) and time.monotonic() < until:
+                        if job["done"].wait(1) or len(job["looked"]) > early.duration / FIRST_PASS:
+                            break                             # until then one picture a minute is all there is
+                        early = Session.load(recordings.load(name))        # the words may be found after all
                     if not job["done"].is_set():
                         return "\n".join([f"Recording name: {name}\n{recordings.progress(name)}You need not wait: go "
                                           "on with whole_recording now. Moments you ask for are looked at first."]
@@ -1527,29 +1542,39 @@ def build_server(folders: list[str] | None = None, allow_screen: bool = False,
         return ("No words were read in this area. Elsewhere on that screen: " +
                 " / ".join(places.values())[:MOMENT_LETTERS] + "\n") if places else ""
 
-    def moment_sheet(folder: Path, assistant: Assistant, looks: list[float]) -> np.ndarray:
-        """The looks of one moment side by side, larger when there are few. Of looks that show the same, one stays."""
-        small = [read_image(folder / "backup" / "thumbnails" / f"{int(t * 1000):09d}.jpg") for t in looks]
-        kept = [0]
-        for i in range(1, len(small)):
-            if difference(feature(small[i]), feature(small[kept[-1]])) > 0.1:
-                kept.append(i)
+    def moment_sheet(folder: Path, assistant: Assistant, looks: list[float], t: float) -> np.ndarray:
+        """The look at this time large enough to read, and a strip of small ones for what else happened around it.
+
+        A sheet of six equal small pictures cost twice as much, and AIs then zoomed in on the moment anyway."""
+        main = min(looks, key=lambda look: abs(look - t))
+        small = {look: feature(read_image(folder / "backup" / "thumbnails" / f"{int(look * 1000):09d}.jpg")) for look in looks}
+        kept: list[float] = []
+        for look in looks:
+            if difference(small[look], small[main]) <= 0.1:
+                continue
+            if kept and difference(small[look], small[kept[-1]]) <= 0.1:
+                kept[-1] = look                # the later one, because slides and drawings fill in
             else:
-                kept[-1] = i                   # the later one, because slides and drawings fill in
-        if len(kept) > MOST_TILES:
-            kept = [kept[round(i * (len(kept) - 1) / (MOST_TILES - 1))] for i in range(MOST_TILES)]
-        width = 640 if len(kept) <= 4 else 424
-        tiles = []
-        for i in kept:
-            tile = assistant.original(looks[i])
-            tile = cv2.resize(tile, (width, round(tile.shape[0] * width / tile.shape[1])), interpolation=cv2.INTER_AREA)
-            tile = cv2.copyMakeBorder(tile, 18, 0, 0, 0, cv2.BORDER_CONSTANT, value=(0, 0, 0))
-            cv2.putText(tile, short_clock(looks[i]), (4, 14), cv2.FONT_HERSHEY_SIMPLEX, 0.5, (255, 255, 255), 1,
-                        cv2.LINE_AA)
-            tiles.append(tile)
-        columns = min(len(tiles), 1280 // width)
-        tiles += [np.zeros_like(tiles[0])] * (-len(tiles) % columns)
-        return np.vstack([np.hstack(tiles[i:i + columns]) for i in range(0, len(tiles), columns)])
+                kept.append(look)
+        if len(kept) > STRIP_TILES:
+            kept = [kept[round(i * (len(kept) - 1) / (STRIP_TILES - 1))] for i in range(STRIP_TILES)]
+
+        def tile(look: float, width: int, height: int) -> np.ndarray:
+            image = assistant.original(look)
+            shrink = min(1.0, width / image.shape[1], height / image.shape[0])
+            image = cv2.resize(image, None, fx=shrink, fy=shrink, interpolation=cv2.INTER_AREA)
+            image = cv2.copyMakeBorder(image, 0, 18, 0, 0, cv2.BORDER_CONSTANT, value=(0, 0, 0))   # below: positions stay right
+            return cv2.putText(image, short_clock(look), (4, image.shape[0] - 5), cv2.FONT_HERSHEY_SIMPLEX, 0.5, (255, 255, 255), 1,
+                               cv2.LINE_AA)
+
+        full = config.small_width              # the width that positions for zoom refer to
+        large = tile(main, full, full)
+        if not kept:
+            return large
+        strip = np.hstack([tile(look, full // STRIP_TILES, full // STRIP_TILES) for look in kept])
+        width = max(large.shape[1], strip.shape[1])
+        return np.vstack([cv2.copyMakeBorder(part, 0, 0, 0, width - part.shape[1], cv2.BORDER_CONSTANT, value=(0, 0, 0))
+                          for part in (large, strip)])
 
     def moments_of_file(video: Path, words: list[str], see: list[float]) -> Answer:
         """look_closer for a video file that was never opened: the exact moments, in a second or two."""
@@ -1580,8 +1605,11 @@ def build_server(folders: list[str] | None = None, allow_screen: bool = False,
         return answer + ([TOGETHER] if see else [])
 
     def moments_needed(folder: Path, find: list[str], see: list[float]) -> list[float]:
-        """What look_closer has to look at in a recording that is still being made: first the marks themselves,
-        then where the words were said, then what is around the marks."""
+        """What look_closer has to look at in a recording that is still being made: the marks and a little after them.
+        Without marks, where the words were said. Every look takes about a second, and the person is waiting."""
+        marks = see[:MOST_MOMENTS_CLOSER]
+        if marks:
+            return [*marks, *(t + later for later in FETCH_AROUND for t in marks)][:max(FETCH_LOOKS // 2, len(marks))]
         said = []
         backup = BackupStore(folder / "backup")
         try:
@@ -1589,10 +1617,7 @@ def build_server(folders: list[str] | None = None, allow_screen: bool = False,
                 said += [r["t"] for r in backup.search(words, 4 * FOUND_EACH) if r["kind"] == "speech"][:FOUND_EACH]
         finally:
             backup.close()
-        marks = see[:MOST_MOMENTS_CLOSER]
-        around = [t + away for away in range(-BEFORE, AFTER + 1, WHOLE_EVERY) if away for t in marks]
-        first = [*marks, *said, *(t + 2 * WHOLE_EVERY for t in said)]
-        return first[:FETCH_LOOKS] + around[:max(0, FETCH_LOOKS - len(first))]
+        return [*said, *(t + 2 * WHOLE_EVERY for t in said)][:FETCH_LOOKS // 2]
 
     @server.tool(annotations=READS, structured_output=False)
     @steady
@@ -1603,8 +1628,8 @@ def build_server(folders: list[str] | None = None, allow_screen: bool = False,
                         "were on screen you get that whole screen as a sharp picture: for small print, a table, "
                         "a chart, or what is next to them. Where they were said you get the sentence")] = [],
         see: Annotated[LooseMoments, Field(description=(
-            "Time marks, such as [\"12:30\", \"1:02:00\"]. For each you get pictures of the minute around that "
-            "time, and all words on screen in it. For what something looked like, and for long text on screen"))] = [],
+            "Time marks, such as [\"12:30\", \"1:02:00\"]. For each you get a sharp picture of that time, small ones of "
+            "what else was shown around it, and all words on screen. For what something looked like, and for long text"))] = [],
     ) -> Answer:
         """After whole_recording: everything else you need from a recording, in one call: up to about ten words
         and time marks. Collect them first, for every question, and ask once for each message of the user,
@@ -1618,8 +1643,10 @@ def build_server(folders: list[str] | None = None, allow_screen: bool = False,
         if not session.complete:
             recordings.fetch(recording, moments_needed(folder, find, see))
             folder, session, whole, lines, looks = digest_of(recording)
+        marked = {min(looks, key=lambda look: abs(look - t)) for t in see} if looks else set()
         answer: Answer = []
-        tokens, covered, skipped, sharp, second = 0, -1.0, [], {}, []
+        tokens, covered, skipped, sharp, second, shown_looks = 0, -1.0, [], {}, [], set()
+        most_sharp = MOST_SHARP // 2 if see else MOST_SHARP    # the marks bring pictures of their own
         assistant = Assistant(folder, None)
         try:
             for words in find[:2 * MOST_MOMENTS_CLOSER]:
@@ -1635,10 +1662,12 @@ def build_server(folders: list[str] | None = None, allow_screen: bool = False,
                     top = int(np.clip(line.y - SHARP_SIZE[1] // 4, 0, max(0, session.height - SHARP_SIZE[1])))
                     left = int(np.clip(line.x + line.width / 2 - SHARP_SIZE[0] / 2, 0,
                                        max(0, session.width - SHARP_SIZE[0])))
+                    if line.t in marked and session.width <= 1.5 * session.config.small_width:
+                        continue                               # the mark shows it already, nearly at full size
                     place = (line.t, top // 90 * 90, left // 160 * 160)
                     if n:
                         second.append((place, words))              # every first place comes before any second
-                    elif place in sharp or len(sharp) < MOST_SHARP:
+                    elif place in sharp or len(sharp) < most_sharp:
                         sharp.setdefault(place, []).append(words)
                 if len(shown) > SPECIFIC:
                     places.append(f"On screen at {len(shown)} different times, so no picture: to see one, give its "
@@ -1648,7 +1677,7 @@ def build_server(folders: list[str] | None = None, allow_screen: bool = False,
                 answer.append("What was not said is not in the recording's speech under any other wording either: "
                               "everything said is in whole_recording.")
             for place, words in second:
-                if place in sharp or len(sharp) < MOST_SHARP:
+                if place in sharp or len(sharp) < most_sharp:
                     sharp.setdefault(place, []).append(words)
             tokens = sum(cost(p) for p in answer)
             for (t, top, left), shown in sorted(sharp.items()):
@@ -1657,14 +1686,18 @@ def build_server(folders: list[str] | None = None, allow_screen: bool = False,
                 answer += [f"The screen at {short_clock(t)}, with {', '.join(shown)}:", picture]
             wanted = sorted({min(max(0.0, t), session.duration) for t in see})
             for t in wanted[:MOST_MOMENTS_CLOSER]:
-                start, end = max(t - BEFORE, covered + 0.001, 0), t + AFTER
-                if end <= start:
+                here = min(looks, key=lambda look: abs(look - t)) if looks else None
+                if here in shown_looks:
                     continue
-                inside = [look for look in looks if start <= look <= end] or \
-                    [min(looks, key=lambda look: abs(look - t))] if looks else []
-                words = all_words(lines, start, end)[:MOMENT_LETTERS] or "No readable words."
+                shown_looks.add(here)
+                start, end = max(t - BEFORE, covered + 0.001, 0), t + AFTER
+                start = min(start, t)
+                inside = sorted({look for look in looks if start <= look <= end} | {here}) if looks else []
+                words = all_words(lines, start, end)[:MOMENT_LETTERS] or (
+                    "not read yet, so go by the picture." if recordings.still_reading(recording, start, end) else
+                    "No readable words.")
                 text = f"{short_clock(max(start, 0))} to {short_clock(min(end, session.duration))}, on screen: {words}"
-                picture = to_picture(moment_sheet(folder, assistant, inside), 80) if inside else None
+                picture = to_picture(moment_sheet(folder, assistant, inside, t), 85) if inside else None
                 size = cost(text) + (image_tokens(*size_of(picture), session.config.token_tier) if picture else 0)
                 if answer and tokens + size > CLOSER_TOKENS:
                     skipped.append(short_clock(t))
@@ -1685,6 +1718,9 @@ def build_server(folders: list[str] | None = None, allow_screen: bool = False,
                          "every look rereads everything so far. Otherwise say what you found and that you are not "
                          "sure. For the user's next message you can look again."]
 
+    if parts is not None:
+        parts.update(open_recording=open_recording, whole_recording=whole_recording, look_closer=look_closer, zoom=zoom,
+                     home=home, **({"record_tab": record_tab} if allow_browser else {}))
     return server
 
 

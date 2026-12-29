@@ -23,6 +23,12 @@ def add_desktop_option(parser: argparse.ArgumentParser) -> None:
                              "print. The AI can see your live screen when it asks, but cannot click or type")
 
 
+def add_video_option(parser: argparse.ArgumentParser) -> None:
+    parser.add_argument("--video", action="store_true",
+                        help="video mode: only the three tools for long videos, in a tab of a browser opened with "
+                             "'changeview browser' or in a file. Costs the least for questions about a video")
+
+
 def add_browser_options(parser: argparse.ArgumentParser) -> None:
     parser.add_argument("--web", action="store_true",
                         help="web mode: only the four tools for using web pages, in as few steps as possible. "
@@ -72,7 +78,7 @@ def compact_one(source: str, out: str) -> int:
 
 def mcp_config(folders: list[str] | None, allow_screen: bool, allow_browser: bool = False,
                browser_port: int = 9222, allow_control: bool = False, web: bool = False,
-               desktop: bool = False) -> str:
+               desktop: bool = False, video: bool = False) -> str:
     """Settings text with this computer's real paths filled in."""
     if web:                # under its own name, so that both can be connected
         args = ["-P", "-m", "changeview", "mcp", "--web"] + (["--browser-port", str(browser_port)] if browser_port != 9222 else [])
@@ -81,6 +87,9 @@ def mcp_config(folders: list[str] | None, allow_screen: bool, allow_browser: boo
     args = ["-P", "-m", "changeview", "mcp"]
     for folder in folders or []:
         args += ["--folder", str(Path(folder).expanduser().resolve())]
+    if video:
+        args += ["--video"] + (["--browser-port", str(browser_port)] if browser_port != 9222 else [])
+        return json.dumps({"mcpServers": {"changeview-video": {"command": sys.executable, "args": args}}}, indent=2)
     if desktop:
         return json.dumps({"mcpServers": {"changeview-desktop": {"command": sys.executable, "args": args + ["--desktop"]}}}, indent=2)
     if allow_screen:
@@ -136,6 +145,7 @@ def main(argv: list[str] | None = None) -> int:
     p.add_argument("--allow-screen", action="store_true",
                    help="also let the AI look at your live screen when it asks")
     add_desktop_option(p)
+    add_video_option(p)
     add_browser_options(p)
     p.add_argument("--sessions", help="where processed recordings are kept (default: ~/.changeview)")
     p.add_argument("--set", action="append", metavar="NAME=VALUE", help="change one setting (repeatable)")
@@ -144,6 +154,7 @@ def main(argv: list[str] | None = None) -> int:
     p.add_argument("--folder", action="append", metavar="FOLDER")
     p.add_argument("--allow-screen", action="store_true")
     add_desktop_option(p)
+    add_video_option(p)
     add_browser_options(p)
 
     p = commands.add_parser("browser", help="open a separate browser window that the AI can look at")
@@ -205,6 +216,10 @@ def main(argv: list[str] | None = None) -> int:
             print(write_report(args.session))
         elif args.command == "compact":
             return compact_one(args.screenshot, args.out)
+        elif args.command in ("mcp", "mcp-config") and args.video and (args.web or args.desktop or args.allow_browser
+                                                                       or args.allow_control or args.allow_screen):
+            raise ValueError("--video is a mode of its own. Connect ChangeView a second time without --video for the "
+                             "other tools.")
         elif args.command in ("mcp", "mcp-config") and args.desktop and (args.web or args.allow_browser or args.allow_control):
             raise ValueError("--desktop is a mode of its own, without the browser. Connect ChangeView a second time without "
                              "--desktop for that.")
@@ -220,6 +235,10 @@ def main(argv: list[str] | None = None) -> int:
                 from .web import serve_web
                 serve_web(args.browser_port, config)
                 return 0
+            if args.video:
+                from .video import serve_video
+                serve_video(args.folder, args.sessions, config, args.browser_port)
+                return 0
             if args.desktop:
                 from .desktop import serve_desktop
                 serve_desktop(args.folder, config)
@@ -228,7 +247,7 @@ def main(argv: list[str] | None = None) -> int:
                   args.allow_control)
         elif args.command == "mcp-config":
             print(mcp_config(args.folder, args.allow_screen, args.allow_browser, args.browser_port, args.allow_control,
-                             args.web, args.desktop))
+                             args.web, args.desktop, args.video))
         elif args.command == "browser":
             from .browser import open_browser
             open_browser(args.address, args.port)

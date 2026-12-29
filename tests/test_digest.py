@@ -1,5 +1,7 @@
 """A whole recording as text to read once."""
 
+import time
+
 from changeview import digest as dg
 from changeview.backup import BackupStore
 
@@ -70,3 +72,12 @@ def test_another_number_in_the_same_words_is_news_but_a_clock_is_not():
     assert [line.text[-4:] for line in dg.new_lines(totals)] == ["1250", "1350"]
     clock = [say(s, f"Time left in this round of play {600 - s}") for s in range(0, 600, 5)]
     assert 3 <= len(dg.new_lines(clock)) <= 30
+
+
+def test_a_screen_full_of_words_that_stay_is_read_quickly():
+    """23 minutes of a spreadsheet took over a minute and a half, at every closer look (found 29 December 2026)."""
+    lines = [dg.Line(4.0 * look, f"cell {row} value {row * 7}", 0, row * 10, 10, ["cell", str(row), "value", str(row * 7)])
+             for look in range(300) for row in range(80)]
+    began = time.monotonic()
+    kept = dg.new_lines(lines)
+    assert time.monotonic() - began < 5 and kept == lines[:80]

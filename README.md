@@ -22,11 +22,11 @@ Same task, same AI model, same accuracy, lower price.
 | Reading captions in short videos | 61 of 62, both | $0.0280 | **$0.0143** | **49%** |
 | Looking things up on real websites | 6 of 6, both | $0.0217 | **$0.0118** | **46%** |
 
-On three YouTube videos, answers about what was on screen were right 45 times out of 60. With 48 pictures and the subtitles it was 33 times,
-while ChangeView cost 8 to 17% more. For videos of 80 minutes and more, a chat of 24 questions cost $0.02 to $0.06 instead of $0.14 to $0.16, with accuracy within about a
-point.
+**Long videos.** The usual cheap way is to send pictures at even intervals together with the subtitles. On five YouTube videos of 5 to 24 minutes,
+video mode cost **28% less** than that and got **more right**: 38.5 of 50 questions about what was on screen, against 25.5. For videos of 80 minutes and
+more, a chat of 24 questions cost $0.02 to $0.06 instead of $0.14 to $0.16, with accuracy within about a point.
 
-<sub>Price of the whole job with Claude Haiku 5.5, one run per task for websites and captions, two or three chats per long video. ChangeView is
+<sub>Price of the whole job with Claude Haiku 5.5, one run per task for websites and captions, one to three runs per long video. ChangeView is
 strongest on forms, lookups and long recordings. [All benchmarks](docs/TESTS.md) covers the method and every task tested, including the ones where
 screenshots did as well or better.</sub>
 
@@ -35,8 +35,8 @@ screenshots did as well or better.</sub>
 - **Websites as text.** The AI reads, clicks and types by name, and does many actions in one step.
 - **Only what changed.** After the first look, an unchanged screen costs about 13 tokens instead of 714. Crops leave out the background
   that stayed the same.
-- **Long videos without the wait.** A first answer about a two-hour YouTube video is possible after about 10 seconds, from its subtitles.
-  A moment you ask about comes with its picture about half a minute later, while the rest is prepared.
+- **Long videos without the wait.** The subtitles of a YouTube video are usually there within 10 seconds. A sharp picture of any moment you ask about
+  follows in 5 to 15 seconds, while the rest is prepared.
 - **Zoom on demand.** Small text stays readable, because the original is always kept.
 - **Your browser, your computer.** Works with the Chrome or Edge you already have. No extra AI model to download.
 - **Off by default.** The AI cannot see your live screen or browser until you allow it.
@@ -67,7 +67,8 @@ For other apps, `python -P -m changeview mcp-config --web` prints the settings t
 | Mode | Use it for | Start it with |
 |---|---|---|
 | **Web** | Forms, lookups and other jobs on websites | `mcp --web` |
-| **Standard** | Screenshots, recordings, long videos and testing web apps | `mcp` |
+| **Video** | Questions about long videos, in a browser tab or a file | `mcp --video` |
+| **Standard** | Screenshots, recordings, captions in short videos and testing web apps | `mcp` |
 | **Desktop** (preview) | Reading desktop apps with small print | `mcp --desktop` |
 
 Each mode is its own small server, so the AI only pays for the tools it needs.
@@ -100,8 +101,8 @@ Each mode is its own small server, so the AI only pays for the tools it needs.
 
 ## Good to know
 
-- Going through every moment of a long video still takes time: about 6 minutes for 21 minutes of video, and 15 to 20 minutes for two hours. You can ask
-  questions meanwhile.
+- Going through every moment of a long video still takes time: 1 to 6 minutes for 16 to 24 minutes of video, and 15 to 20 minutes for two hours. You can
+  ask questions meanwhile.
 - ChangeView is built to save money. Some jobs take longer than with screenshots, such as reading quick captions.
 - Web mode works with Chrome and Edge, and cannot read inside embedded frames such as some payment boxes.
 

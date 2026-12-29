@@ -11,6 +11,25 @@ larger than its window is joined into one picture that it can click in. If a ste
 It cannot read inside embedded frames, such as some payment and sign-in boxes. It is a small server of its own, because an AI rereads the text
 of every tool at each step. It can be connected next to the ordinary mode.
 
+## Video mode
+
+For questions about long videos, in a tab of the ChangeView browser or in a file. It is a small server of its own with three tools:
+
+```
+claude mcp add --transport stdio changeview-video -- python -P -m changeview mcp --video
+python -P -m changeview browser https://www.youtube.com
+```
+
+| Tool | What it does |
+|---|---|
+| `open_video` | Everything said and the words on screen, as text with times. Works while the video is still being prepared |
+| `look_closer` | For each time asked about: one sharp picture, small ones of what else was shown around it, and the words on screen |
+| `zoom` | A part of such a picture at full size, at one or several times |
+
+It does the same work as the ordinary mode with descriptions that are a quarter as long, and opening a video gives its text at once. A video can be named by
+the words of its title. The AI can see the tabs of the ChangeView browser and move the video in them, but not click or type. For quick burned-in captions use
+`moving_video` of the ordinary mode.
+
 ## Screenshots, recordings and videos (ordinary mode)
 
 This is a second, larger server. ChangeView can write the settings for you, with the right paths for your computer:

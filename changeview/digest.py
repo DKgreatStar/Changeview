@@ -100,20 +100,29 @@ def new_lines(lines: list[Line]) -> list[Line]:
     """Without lines that were on screen a moment ago, also when they were read slightly differently.
 
     Another number in the same words is news, such as a total that rose. One that keeps changing, such as a clock, is told now and then."""
-    kept, recent, shown_before, counted = [], [], {}, {}
-    for line in lines:
-        mine, letters = set(line.words), "".join(line.words)
-        numbers, said = {w for w in mine if w.isdigit()}, " ".join(w for w in line.words if not w.isdigit())
-        recent = [r for r in recent if line.t - r[0] <= RECENT]
-        alike = [other for t, other, read in recent
-                 if t < line.t and (len(mine & other) >= 0.7 * len(mine) or (len(letters) >= 6 and letters in read))]
-        same = line.t - shown_before.get(letters, -LONG_AGO) < LONG_AGO
-        again = same or bool(alike)
-        if again and not same and said and numbers and not any(numbers <= other for other in alike):
-            told = [t for t in counted.get(said, []) if line.t - t <= RECENT]
-            again = len(told) >= MOST_COUNTS
-            counted[said] = told if again else told + [line.t]
-        recent.append((line.t, mine, letters))
+    kept, shown_before, counted = [], {}, {}
+    recent: dict[tuple, tuple[float, set[str], str]] = {}      # the words of a line: (last time, words, letters), once each
+    here: dict[tuple, tuple[float, set[str], str]] = {}        # those of the look being gone through
+    now = None
+    for line in lines:                         # tens of thousands, nearly all of them words that are still there
+        if line.t != now:
+            recent.update(here)
+            recent = {key: r for key, r in recent.items() if line.t - r[0] <= RECENT}
+            here, now = {}, line.t
+        letters = "".join(line.words)
+        again = line.t - shown_before.get(letters, -LONG_AGO) < LONG_AGO
+        mine = set(line.words)
+        if not again:
+            enough, long = 0.7 * len(mine), len(letters) >= 6
+            alike = [other for _, other, read in recent.values()
+                     if len(mine & other) >= enough or (long and letters in read)]
+            again = bool(alike)
+            numbers, said = {w for w in mine if w.isdigit()}, " ".join(w for w in line.words if not w.isdigit())
+            if again and said and numbers and not any(numbers <= other for other in alike):
+                told = [t for t in counted.get(said, []) if line.t - t <= RECENT]
+                again = len(told) >= MOST_COUNTS
+                counted[said] = told if again else told + [line.t]
+        here[tuple(line.words)] = line.t, mine, letters
         shown_before[letters] = line.t
         if not again:
             kept.append(line)

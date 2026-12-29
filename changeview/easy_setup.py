@@ -21,7 +21,7 @@ from dataclasses import dataclass
 from pathlib import Path
 
 APPS = {"claude-desktop": "Claude Desktop", "claude-code": "Claude Code", "cursor": "Cursor"}
-ENTRY_NAMES = ("changeview", "changeview-web", "changeview-desktop")
+ENTRY_NAMES = ("changeview", "changeview-web", "changeview-desktop", "changeview-video")
 PACKAGES = {"numpy": "numpy", "cv2": "opencv-python-headless", "pytesseract": "pytesseract", "mss": "mss",
             "mcp": "mcp"}
 WEB_WARNING = ("Web pages means the AI can look, click and type in the browser window you open for it, so it could "
