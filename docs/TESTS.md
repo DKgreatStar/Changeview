@@ -1,6 +1,6 @@
-# Test results
+# Benchmarks
 
-Everything that was measured, including where ChangeView lost. [Back to the guide](../README.md)
+Every task ChangeView was measured on, with the method and the full numbers. [Back to the README](../README.md)
 
 ## Early tests
 
