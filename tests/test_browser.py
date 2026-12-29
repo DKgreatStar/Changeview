@@ -44,7 +44,7 @@ class PretendBrowser:
         self.asked, self.restored, self.looked = [], [], []
         self.pressed, self.skips, self.skip_button = [], 0, None
         self.silent = False
-        self.length, self.page = 7200, ""
+        self.length, self.page, self.unopened = 7200, "", ""
         self.server = socket.create_server(("127.0.0.1", 0))
         self.port = self.server.getsockname()[1]
         threading.Thread(target=self._serve, daemon=True).start()
@@ -115,6 +115,9 @@ class PretendBrowser:
         if script == browser.ADVERT_SKIP:
             self.skips += 1
             return {"result": {"value": self.skip_button}}
+        if script == browser.SHOW_TRANSCRIPT:
+            self.page, opened, self.unopened = self.unopened or self.page, bool(self.unopened), ""
+            return {"result": {"value": opened}}
         if "innerText" in script:
             return {"result": {"value": self.page}}
         if script.startswith(browser.VIDEO_RESTORE):
@@ -457,6 +460,15 @@ def test_a_whole_video_gives_one_overview(folder, pretend):
     assert "spoken words 0" in text and "spoken words 230" in text and "More videos" not in text
     assert "3:50" in found[1][0]
     assert len([p for p in watched[1] if not isinstance(p, str)]) == 1 and "1:00.0" in watched[1][0]
+
+
+def test_the_words_are_opened_when_the_site_hides_them(folder, pretend):
+    pretend.video, pretend.length, pretend.unopened = video_answer, 240, TRANSCRIPT
+    (failed, parts), = run(folder, ("record_tab", {"whole_video": True, "every": 20}), **options(pretend))
+    assert not failed and "Note: No speech" not in parts[0], parts
+    name = parts[0].split("Recording name: ")[1].split("\n")[0]
+    (_, seen), = run(folder, ("whole_recording", {"recording": name}), **options(pretend))
+    assert "spoken words 230" in " ".join(p for p in seen if isinstance(p, str))
 
 
 def test_a_missing_transcript_is_mentioned(folder, pretend):

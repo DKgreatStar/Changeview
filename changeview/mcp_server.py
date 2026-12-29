@@ -656,6 +656,9 @@ def moved_folders() -> list[Path]:
     return [p for p in found if p.is_absolute()]
 
 
+WORDS_WAIT = 8               # seconds a site may take to show what is said, once it was asked
+
+
 def record_looks(folder: Path, job: dict, config: Config, tab: browser.Tab, port: int,
                  seconds: float, every: float, video_times: list[float] | None,
                  whole_video: bool = False) -> None:
@@ -678,11 +681,15 @@ def record_looks(folder: Path, job: dict, config: Config, tab: browser.Tab, port
                 raise browser.BrowserProblem("There is no video on that page.")
             if whole_video:
                 spoken: list = []
+                asked = {"next": 0.0, "opened": False}
 
                 def meanwhile() -> None:       # what was said can be read while an advert is still playing
                     if spoken or not pipeline.backup:
                         return
                     spoken.extend(link.transcript())
+                    if not spoken and time.monotonic() >= asked["next"]:
+                        asked["next"] = time.monotonic() + 3       # the site needs a moment to fetch the words
+                        asked["opened"] = link.show_transcript()
                     if spoken:
                         for t, words in spoken:
                             pipeline.backup.add(t, "speech", words)
@@ -696,6 +703,12 @@ def record_looks(folder: Path, job: dict, config: Config, tab: browser.Tab, port
                 job["planned"], job["grid"] = len(video_times), (every, len(video_times) - 1)
                 session.duration = length
                 if pipeline.backup:
+                    until = time.monotonic() + WORDS_WAIT
+                    while True:                # the words are the quickest way to a first answer, so they are worth a moment
+                        meanwhile()
+                        if spoken or not asked["opened"] or time.monotonic() > until:
+                            break
+                        link.listen(0.3)
                     said = link.transcript(length) or spoken
                     for t, words in [line for line in said if line not in spoken]:
                         pipeline.backup.add(t, "speech", words)

@@ -87,6 +87,18 @@ VIDEO_STATE = """(() => {
               advert: !!document.querySelector('.ad-showing')} : null;
 })()"""
 
+# Opens the site's own list of what is said. YouTube only shows it after "...more" and then "Show transcript"
+SHOW_TRANSCRIPT = """(() => {
+  if (!/(^|\\.)youtube\\.com$/.test(location.hostname)) return false;
+  if (document.querySelector('ytd-transcript-segment-renderer, transcript-segment-view-model')) return true;
+  const more = document.querySelector('ytd-watch-metadata #description #expand, ytd-watch-metadata tp-yt-paper-button#expand');
+  if (more && more.checkVisibility()) more.click();
+  const button = document.querySelector('ytd-video-description-transcript-section-renderer button');
+  if (!button) return false;
+  button.click();
+  return true;
+})()"""
+
 # Where the site's own Skip button is, once it can be pressed
 ADVERT_SKIP = """(() => {
   if (!document.querySelector('.ad-showing')) return null;
@@ -453,11 +465,20 @@ class TabLink:
         """What was said, if the page shows a transcript with times. The person or AI opens that panel."""
         return find_transcript(self._run("document.body ? document.body.innerText.slice(0, 5000000) : ''", whole=True) or "", length)
 
+    def show_transcript(self) -> bool:
+        """Open the list of what is said, on a site where it is known how. False when there is none (yet)."""
+        try:
+            return self._run(SHOW_TRANSCRIPT) is True
+        except LinkLost:
+            raise
+        except BrowserProblem:
+            return False
+
     def video_state(self) -> dict | None:
         return self._run(VIDEO_STATE)
 
     def skip_advert(self) -> bool:
-        """Press the site's own Skip button, if it shows one that can be pressed. Nothing else is ever pressed."""
+        """Press the site's own Skip button, if it shows one that can be pressed."""
         place = self._run(ADVERT_SKIP)
         if not isinstance(place, dict):
             return False
