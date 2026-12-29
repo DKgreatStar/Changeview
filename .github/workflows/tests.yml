@@ -1,0 +1,60 @@
+name: tests
+on:
+  push:
+    branches: [main]
+  pull_request:
+permissions:
+  contents: read
+jobs:
+  test:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest, macos-latest]
+        python: ["3.12", "3.13"]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: ${{ matrix.python }}
+      - name: Install ffmpeg and Tesseract (Linux)
+        if: runner.os == 'Linux'
+        run: sudo apt-get update && sudo apt-get install -y ffmpeg tesseract-ocr
+      - name: Install ffmpeg and Tesseract (Mac)
+        if: runner.os == 'macOS'
+        run: brew install ffmpeg tesseract
+      - name: Install ffmpeg and Tesseract (Windows)
+        if: runner.os == 'Windows'
+        run: choco install ffmpeg tesseract -y --no-progress
+      - run: pip install -e ".[test]"
+      - run: python -m pytest -q
+
+  # The double-click files, the way a new user gets them: nothing installed but Python
+  setup:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest, macos-latest]
+    runs-on: ${{ matrix.os }}
+    env:
+      CHANGEVIEW_NO_PAUSE: "1"
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Set up (Windows)
+        if: runner.os == 'Windows'
+        shell: cmd
+        run: call "Setup ChangeView.bat" --app cursor --use both --yes
+      - name: Set up (Mac and Linux)
+        if: runner.os != 'Windows'
+        run: bash "Setup ChangeView.command" --app cursor --use both --yes
+      - name: Check (Windows)
+        if: runner.os == 'Windows'
+        shell: cmd
+        run: '"%USERPROFILE%\.changeview\app\Scripts\python.exe" -P -m changeview check'
+      - name: Check (Mac and Linux)
+        if: runner.os != 'Windows'
+        run: ~/.changeview/app/bin/python -P -m changeview check

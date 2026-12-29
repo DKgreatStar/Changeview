@@ -1,0 +1,41 @@
+[build-system]
+requires = ["setuptools>=77"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "changeview"
+version = "0.10.0"
+description = "Lets AI models follow screens and screen recordings by sending only what changed. Includes an MCP server."
+readme = "README.md"
+license = "Apache-2.0"
+license-files = ["LICENSE"]
+requires-python = ">=3.12"
+keywords = ["mcp", "mcp-server", "screenshots", "screen-recording", "vision-language-models", "tokens"]
+classifiers = [
+    "Development Status :: 3 - Alpha",
+    "Programming Language :: Python :: 3",
+    "Topic :: Multimedia :: Video :: Capture",
+]
+dependencies = [
+    "numpy",
+    "opencv-python-headless>=4.10",
+    "pytesseract",
+    "mss",
+    "mcp>=2,<3",
+]
+
+[project.optional-dependencies]
+ask = ["anthropic", "openai"]
+experiment = ["anthropic", "openai", "matplotlib", "pillow"]
+test = ["pytest", "anthropic", "openai", "matplotlib", "pillow"]
+all = ["anthropic", "openai", "matplotlib", "pillow"]
+
+[project.scripts]
+changeview = "changeview.cli:main"
+
+[tool.setuptools.packages.find]
+include = ["changeview*"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+pythonpath = ["tests"]

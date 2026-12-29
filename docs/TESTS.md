@@ -1,0 +1,213 @@
+# Test results
+
+Everything that was measured, including where ChangeView lost. [Back to the guide](../README.md)
+
+## Early tests
+
+One run each unless stated, with Claude Haiku 5.5. "All tokens" counts everything the AI processed, including its thinking and
+what it reread at every step. Most of that is rereading, which is much cheaper per token than new input.
+
+| Task | With ChangeView | With full pictures |
+|---|---|---|
+| Finding 7 planted problems in a small web shop | **7 found**, 3.3 M tokens | 5.5 found, 4.4 M |
+| Reading 120 quick captions in an 85-second animated video | **90%**, 0.30 M | 68%, 0.73 M |
+| Catching falling balls, 15 seconds each | **10 of 10**, 1.8 M | 6 of 10, 3.3 M |
+| The same at 8 seconds each | 3 of 10, 1.4 M | **4 of 10**, 2.3 M |
+| Catching balls thrown sideways over sliding scenery, 20 balls | **15 of 20**, 4.7 M (version 0.3.0: 9 of 20, 6.5 M) | not tested |
+| 2048, score after 40 moves | 296, 7.5 M | **348**, 10.8 M |
+
+## Using web pages (web mode)
+
+Six made-up tasks in a browser, such as approving claims on a long page, booking a delivery and choosing places on a map.
+Two runs of each with Claude Haiku 5.5. Every setup got all 12 right.
+
+| 12 runs each | ChangeView web mode | Screenshots | Page as text |
+|---|---|---|---|
+| Steps, average (range) | **5.8** (4 to 9) | 14.2 (9 to 24) | 16.5 (6 to 50) |
+| Tokens | **34,000** | 288,000 | 374,000 |
+| Price | **$0.0021** | $0.0104 | $0.0104 |
+| The same without the map task | **$0.0022** | $0.0065 | $0.0042 |
+
+- "Screenshots" and "Page as text" are our own copies of how common computer-use and browser tools work, not the products.
+- **What causes the saving:** an earlier test of 48 runs compared two kinds of ChangeView. The one that sent text and kept pictures out cost
+  about half as much as the rivals. The one that sent pictures and "only what changed" was no cheaper than plain screenshots. No version had
+  "only what changed" switched off, so its own share is not known.
+- These were **clean test pages, not real websites**. Real sites have icons without names and several buttons called the
+  same. The result on real websites is below.
+- It shows that the web mode needs fewer steps and tokens. It does not show that it makes fewer mistakes.
+- Handling of native lists, date fields, icons without names and one kind of map was changed after these runs. Repeating the
+  recorded actions of the 12 runs with the changed version gave the right result every time.
+
+**On real websites**, version 0.9.0 was tested on six public sites it had not been adjusted to: the time zone files of IANA, the US Naval
+Observatory, RubyGems, the WoRMS species register, PostgreSQL and the Debian package search. One run each, Claude Haiku 5.5, 28 December 2026:
+
+| | ChangeView web mode | Screenshots | Playwright CLI (5 sites) |
+|---|---|---|---|
+| Right | 6 of 6 | 6 of 6 | 5 of 5 |
+| Steps, all tasks | **24** | 46 | 30 |
+| Tokens | **143,295** | 414,842 | 432,906 |
+| Price | **$0.0118** | $0.0217 | $0.0239 |
+| Seconds | 154 | **137** | 139 |
+
+**Six other public sites**, the same day and one version earlier, one run each. The web mode was the cheapest, but it used 18% more tokens than
+screenshots and was slower. With differences this small, single runs cannot settle which is better:
+
+| | Web mode | Screenshots | Playwright CLI |
+|---|---|---|---|
+| Right | 6 of 6 | 6 of 6 | 6 of 6 |
+| Steps | **43** | 46 | 47 |
+| Tokens | 505,450 | **429,810** | 1,065,466 |
+| Price | **$0.0222** | $0.0240 | $0.0486 |
+| Seconds | 218 | **147** | 174 |
+
+Faults found there were then fixed. Repeated on the same six sites, two improved versions used 328,227 and 378,566 tokens and cost $0.0208 and
+$0.0209. That is not a fresh result, because the sites had been used to improve them. Version 0.9.0 combines both.
+
+**Shorter instructions** (version 0.10.0 against 0.9.0, Claude Haiku 5.5, 29 December 2026). Version 0.10.0 explains its tools in fewer words and
+repeats less. The long job was done three times with each version, the short ones once:
+
+| Task | Steps, 0.9.0 and 0.10.0 | Tokens read, 0.9.0 and 0.10.0 | Result |
+|---|---|---|---|
+| Two short calculators | 6 and 6 | 29,214 and **25,268** | all right |
+| A calculator with 11 pages | 11 and 11 | 75,259 and **71,052** | both right |
+| Form with 25 fields | 3 and 4 | **20,004** and 27,140 | both all fields right |
+| Form with 17 fields | 5 and **4** | 36,808 and **24,865** | both all fields right |
+| Looking for 12 planted faults in a library app, average of 3 | 29 and **25** | 591,538 and **493,886** | found 6, 6, 5 and 5, 5, 6 |
+
+- The long job took **17% fewer tokens** and cost 6% less ($0.0163 against $0.0173). The runs differ a lot, from 425,596 to 576,940 tokens for 0.10.0 and from
+  535,383 to 634,609 for 0.9.0, so the real difference could be smaller or larger.
+- The five short jobs together took 8% fewer tokens, and one of them took more.
+- Both versions missed about half of the faults. Neither gave a false alarm.
+- Reading these runs showed that a menu that does nothing was easy to miss. Version 0.10.0 now adds "Nothing else changed." That was added after the runs.
+
+**Controls that do nothing.** A made-up page with 6 dead controls, three runs without and three with that sentence. With it, 17 of 18 were found, against 15
+of 18, and 21% fewer tokens were read. **No gain is claimed:** there were 2 false alarms against 1, and the rule set beforehand allowed no more than before. Both
+came from long names that ChangeView had shortened with dots, in all six runs. Shortened names are now marked "(name goes on)", which has not been tried with an AI.
+
+**Real jobs and long forms**, one run each on five other public sites (28 December 2026). The two forms were filled in with made-up details and
+never sent; a script then compared every field.
+
+| | Way | Right | Steps | Tokens | Price |
+|---|---|---|---|---|---|
+| 3 calculators (Social Security, GOV.UK, NOAA) | Web mode | 3 of 3 | **18** | **116,691** | **$0.0070** |
+| | Screenshots | 3 of 3 | 28 | 310,089 | $0.0152 |
+| 2 long forms (USGS, EPA) | Web mode | 42 of 42 fields | **7** | **50,416** | **$0.0053** |
+| | Screenshots | 42 of 42 fields | 32 | 542,776 | $0.0204 |
+
+**Finding problems in two public web apps**, one run each (28 December 2026): a practice shop with planted bugs, and TodoMVC. This was a
+draw. Both ways found 14 real problems, and both missed most of the planted behaviour bugs, such as a remove button that does nothing.
+
+| | Real problems | False alarms | Steps | Tokens | Price | Seconds |
+|---|---|---|---|---|---|---|
+| Web mode | 14 | **1** | 49 | 618,185 | $0.0220 | 304 |
+| Screenshots | 14 | 2 | **30** | **515,472** | $0.0222 | **129** |
+
+Please read these with it:
+
+- **One site was replaced after the first results were known.** legislation.gov.uk answered our test browser with "Page Not Found", so no
+  setup could do that task. Counted with it, ChangeView used the most tokens (774,198 against 511,776 for screenshots), because it kept
+  trying for 40 steps where the others gave up after 8 and 12. It now says when a website answers with an error and when nothing
+  helps any more. No AI has tried those two notes yet.
+- The Playwright run on Debian was cut off by a mistake in our test script and not repeated.
+- One run per site, one model. Signing in, sending a form, uploading files and shops were not tested.
+- It is cheaper, not faster.
+- Version 0.8.0 **lost** on six other sites (Wikipedia, Python docs, USGS, NASA, GOV.UK, MDN): 5 of 6 right and $0.072, against $0.032 for
+  screenshots and $0.055 for Playwright. The causes were fixed since, but those tasks were not all repeated with version 0.9.0.
+- Some websites refuse automated browsers. ChangeView does not try to get around that.
+
+## Desktop screens (desktop mode, experimental)
+
+**On real apps it did not save anything.** Three real windows (File Explorer, Excel, Windows Settings), 11 questions and places to click on each,
+one run each with Claude Haiku 5.5, 28 December 2026: both ways got all 33 right, but desktop mode cost **$0.0050 against $0.0040** for the
+whole screenshot and used 40,119 tokens against 20,334. Real apps have little empty space to take out, and turning positions into real
+ones takes an extra step. For single looks at real apps, an ordinary screenshot is cheaper. The later looks, which send only what
+changed, have not been tried by an AI yet.
+
+The made-up screens of the earlier test had far more empty space:
+
+Six made-up desktop screens, 20 questions and places to click on each. One run per screen and way with Claude Haiku 5.5.
+
+| | Full screen | Desktop mode |
+|---|---|---|
+| Right answers | 120 of 120 | 120 of 120 |
+| Picture tokens per screen, notes included | 2,691 | **1,114** |
+| Output tokens per screen, with thinking | **756** | 1,144 |
+| Price per screen | $0.00120 | **$0.00108** |
+
+- It was 16 to 32% cheaper on five screens and **57% dearer on a time chart**, where the AI thought three times as long. Since then,
+  time charts and calendars keep their even spacing. No AI has tried that change yet.
+- Only the first look was tested: not the later looks that send what changed, not a real desktop app, and no harder questions.
+- The ordinary mode's small picture costs less (about 700 tokens), but in an earlier test on other screens the AI got only 1 of 12
+  faint texts right from it, and 12 of 12 from the full screen.
+
+## Long videos
+
+A chat about one video: first "explain this video", then three messages with eight questions each, 24 in all.
+
+| Video | With ChangeView 0.6.0 | With full pictures |
+|---|---|---|
+| Design talk, 82 minutes | 21.8 right, **0.38 M**, **$0.02** | 22 right, 0.59 M, $0.14 |
+| Documentary, 2 h 40 min | **22.2 right**, **0.66 M**, **$0.06** | 21 right, 0.72 M, $0.16 |
+| Video with quick cuts, 83 minutes | **22.8 right**, **0.53 M**, **$0.02** | 21.8 right, 0.63 M, $0.14 |
+
+- "Full pictures" means the whole transcript plus one 960x540 picture every 30 seconds, or every minute for the
+  documentary. In earlier tests that was cheaper than 1280x720 and about as accurate.
+- These are averages of 2 or 3 chats each with Claude Haiku 5.5. Answers were graded without showing which way they came
+  from. Single chats differ by a point or so, so read the scores as "about equal", not as a win.
+- The design talk was not used to improve ChangeView. The other two were, so the talk is the fairest of the three.
+- Much of the low price comes from a rule of Claude Haiku 5.5: a request of more than 100,000 tokens costs five times as
+  much per token, and full pictures go over that. Claude Sonnet 5.6 has no such rule, so it was tested too:
+
+| Video | Sonnet 5.6 with ChangeView | Sonnet 5.6 with full pictures |
+|---|---|---|
+| Design talk (2 chats each) | **24 right**, **0.50 M**, **$0.28** | 23.5 right, 0.57 M, $0.45 |
+| Documentary (1 chat each) | **24 right**, 0.75 M, **$0.37** | 21 right, **0.72 M**, $0.56 |
+| Video with quick cuts (1 chat each) | **23 right**, 0.80 M, **$0.34** | 22 right, **0.62 M**, $0.49 |
+
+- With Sonnet, ChangeView cost 30 to 40% less, but on two of the videos it used **more** tokens: Sonnet looks closer in
+  several small steps, and each step rereads the conversation. Rereading is cheap, so the price still went down.
+  What full pictures missed was mostly on screen between two of the pictures.
+- The longer the video, the smaller the saving, because everything said is always read.
+- **Many questions in one single message are a weak spot.** With all 24 at once, in one ungraded run for each video, the AI
+  zoomed again and again and used 0.17 M, 0.45 M and 0.40 M tokens. In earlier tests full pictures needed 0.18 M and
+  0.15 M for the last two. The price for Haiku was still lower ($0.02 to $0.04 against $0.08 to $0.10), because most of it
+  was rereading. At Sonnet's prices it was about the same.
+- ChangeView can miss something that was only visible for a moment and that nobody mentions.
+- Dollar amounts use Claude's prices of December 2026, with rereading counted at the 5-minute storing price.
+
+**Following how an artist draws** (four drawing videos of 5 minutes to 2 hours, Claude Haiku 5.5, one run each, 29 December 2026). The AI described
+the steps of the drawing and answered questions about things that are only visible, never said:
+
+| | ChangeView | 48 pictures, evenly spread | Subtitles only |
+|---|---|---|---|
+| Steps of the drawing described | 28 of 40 | **32 of 40** | 22 of 40 |
+| Questions about details right | **28 of 40** | 15 of 40 | 0 of 40 |
+| Tokens | 683,720 | 264,132 | **66,458** |
+| Price | $0.058 | $0.047 | **$0.018** |
+
+ChangeView was clearly better at details, but plain pictures described the order of the work better, and for less money. In one video ChangeView
+left out whole stages. The pictures came without subtitles, and pictures with subtitles were not tested.
+
+## Notes on the other tests
+
+- The shop was tested again after fixes that came from a first run on the same shop, so that result is not fresh.
+- In fast games the AI's thinking time is the limit. No way of sending pictures changes that.
+- For 2048, ask for the whole board (`show` set to "whole"). With changes only, the AI lost track of the board
+  and scored 248.
+
+## Token estimates for one recording
+
+| 42-second screen recording | Estimated tokens |
+|---|---|
+| Full picture every second | 115,713 |
+| Shrunk picture every second | 30,100 |
+| **ChangeView** | **12,889** |
+| ChangeView with both trial features on | 6,516 |
+
+These figures are from before two accuracy fixes. In a later test the fixes added about 14% to ChangeView's
+own tokens.
+
+> **Early version.** In a first small test, Claude Haiku 5.5 answered 52 of 54 questions correctly with
+> ChangeView and 53 of 54 with a full screenshot after every change. Both ChangeView mistakes had the same
+> cause, which has since been fixed. The screens were generated by a computer, so this does **not** show how
+> it does on real apps. A larger [experiment](EXPERIMENT.md) is still needed.

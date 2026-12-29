@@ -1,0 +1,260 @@
+"""A whole long recording as text an AI reads once: everything said, and what the screen added to it.
+
+Reading costs an AI the same again at every later step, so this is as small as it can be while still
+answering most questions by itself. Speech is kept in full. Words on screen are kept when they are real
+words, were not shown just before, and say something the speech around them did not.
+"""
+
+from __future__ import annotations
+
+import re
+import sqlite3
+from dataclasses import dataclass
+from pathlib import Path
+
+from .backup import clock
+from .overview import readable
+
+STEP = 30                        # seconds of the recording under one time mark
+NEARBY = 75                      # speech this close to a line on screen can make it old news
+RECENT = 90                      # a line shown again within this many seconds is not new
+MOST_COUNTS = 3                  # changes of a number in the same words that are told within that time
+LONG_AGO = 600                   # the very same words count as new again after this many seconds
+SCREEN_SHARE = 0.15              # room for words on screen that is always there, as a share of the speech
+WHOLE = 45_000                   # tokens up to which words on screen may fill the text when speech is shorter
+LEAST_MORE = 300                 # letters left out of one stretch before that is worth saying
+SHORT = 45                       # a shorter line is a heading, label, bullet or caption, not running text
+PART_LETTERS = 44_000            # one part, for apps that put longer answers into a file
+
+
+@dataclass
+class Line:
+    t: float
+    text: str
+    x: int
+    y: int
+    height: int
+    words: list[str]
+    width: int = 0
+    worth: float = 0.0       # how much it adds to the speech
+    telling: int = 0         # names and numbers in it that were not said
+
+
+def words_of(text: str) -> list[str]:
+    """Words that carry meaning: three letters or more, or a number."""
+    return [w for w in re.findall(r"[^\W_]+", text.lower()) if len(w) >= 3 or w.isdigit()]
+
+
+def cost(text: str) -> int:
+    """Tokens as Claude 5 models count them, measured on real answers: capitals, digits and symbols are dear."""
+    capitals = sum(len(w) for w in re.findall(r"[A-Z]{2,}", text))
+    dense = sum(not (c.isalpha() or c.isspace()) for c in text)
+    return round((len(text) - capitals - dense) / 3.2 + capitals / 1.3 + dense)
+
+
+def calm(text: str) -> str:
+    """HEADINGS IN CAPITALS cost an AI twice as many tokens as the same words written normally."""
+    return re.sub(r"[^\W\d_]{3,}", lambda w: w.group().capitalize() if w.group().isupper() else w.group(), text)
+
+
+def brief(text: str) -> str:
+    """Speech without 'the', 'a' and sounds of hesitation, for very long recordings. Nothing else goes: without
+    'was', 'he was fired' would say the opposite."""
+    return " ".join(re.sub(r"(?<![\w'-])(?:[Tt]he|[Aa]n|a|[Uu]m+|[Uu]h+|[Ee]rm?)(?![\w'-])[,.]?(?=\s)", "", text + " ").split())
+
+
+def stem(word: str) -> str:
+    return word if word.isdigit() else word[:5]
+
+
+def wordlike(word: str) -> bool:
+    """Long enough, only letters, and with vowels between the consonants."""
+    return len(word) >= 4 and word.isalpha() and not re.search(r"[^aeiouy]{5}|(.)\1\1", word) \
+        and bool(re.search(r"[aeiouy]", word))
+
+
+def short_clock(t: float) -> str:
+    return clock(t)[:-2]
+
+
+def real_lines(rows: list[tuple], spoken: set[str]) -> list[Line]:
+    """Lines a person could read. A text reader also 'reads' faces and scenery, as scraps of letters.
+
+    A word counts as real when it was also said, was read the same way in another line, or is built
+    like a word.
+    """
+    lines = [Line(t, calm(" ".join(text.split())), x or 0, y or 0, h or 0, words_of(text), w or 0)
+             for t, text, x, y, w, h in rows if readable(text)]
+    read: dict[str, int] = {}
+    for line in lines:
+        for word in set(line.words):
+            read[word] = read.get(word, 0) + 1
+    known = lambda w: w.isdigit() or stem(w) in spoken or read[w] > 1 or wordlike(w)
+    # Scraps are short, so a long line needs fewer known words
+    return [line for line in lines
+            if line.words and sum(map(known, line.words)) >= (0.4 if len(line.words) >= 6 else 0.6) * len(line.words)
+            and (len(line.words) > 1 or len(line.text) >= 4)]
+
+
+def new_lines(lines: list[Line]) -> list[Line]:
+    """Without lines that were on screen a moment ago, also when they were read slightly differently.
+
+    Another number in the same words is news, such as a total that rose. One that keeps changing, such as a clock, is told now and then."""
+    kept, recent, shown_before, counted = [], [], {}, {}
+    for line in lines:
+        mine, letters = set(line.words), "".join(line.words)
+        numbers, said = {w for w in mine if w.isdigit()}, " ".join(w for w in line.words if not w.isdigit())
+        recent = [r for r in recent if line.t - r[0] <= RECENT]
+        alike = [other for t, other, read in recent
+                 if t < line.t and (len(mine & other) >= 0.7 * len(mine) or (len(letters) >= 6 and letters in read))]
+        same = line.t - shown_before.get(letters, -LONG_AGO) < LONG_AGO
+        again = same or bool(alike)
+        if again and not same and said and numbers and not any(numbers <= other for other in alike):
+            told = [t for t in counted.get(said, []) if line.t - t <= RECENT]
+            again = len(told) >= MOST_COUNTS
+            counted[said] = told if again else told + [line.t]
+        recent.append((line.t, mine, letters))
+        shown_before[letters] = line.t
+        if not again:
+            kept.append(line)
+    return kept
+
+
+def weigh(lines: list[Line], speech: list[tuple[float, str]]) -> None:
+    """How much a line adds to the speech: words not said around that time, names and numbers most."""
+    said_ever = {stem(w) for _, text in speech for w in words_of(text)}
+    stems = [(t, {stem(w) for w in words_of(text)}) for t, text in speech]
+    first = 0
+    for line in lines:
+        while first < len(stems) and stems[first][0] < line.t - NEARBY:
+            first += 1
+        nearby, at = set(), first
+        while at < len(stems) and stems[at][0] <= line.t + NEARBY:
+            nearby |= stems[at][1]
+            at += 1
+        unsaid = [w for w in line.words if stem(w) not in nearby]
+        if len(unsaid) >= 0.3 * len(line.words):
+            line.telling = sum(1 for w in unsaid if w.isdigit() or stem(w) not in said_ever)
+            line.worth = len(unsaid) + line.telling + (1 if line.height >= 24 else 0)
+
+
+def within(lines: list[Line], tokens: int) -> list[Line]:
+    """The lines to show when not all of them fit.
+
+    Headings go first, because they tell what is on screen in few words. Then labels, bullets and captions.
+    Of long running text, such as a quoted article, only the lines with most unsaid names and numbers follow.
+    """
+    if sum(cost(line.text) + 2 for line in lines) <= tokens:
+        return [line for line in lines if line.worth > 0]
+    big = max((line.y + line.height for line in lines), default=0) / 30         # of the height of the screen
+    dense = lambda line: line.worth / (len(line.text) + 8)
+    heads = sorted((l for l in lines if l.height >= big and l.worth > 0), key=dense, reverse=True)
+    short = sorted((l for l in lines if len(l.text) < SHORT and l.worth > 0), key=dense, reverse=True)
+    long = sorted((l for l in lines if len(l.text) >= SHORT and l.telling), key=lambda l: l.telling / len(l.text),
+                  reverse=True)
+    chosen, used = {}, 0
+    for line in heads + short + long:
+        if id(line) not in chosen and used + cost(line.text) + 2 <= tokens:
+            chosen[id(line)] = line
+            used += cost(line.text) + 2
+    return sorted(chosen.values(), key=lambda l: (l.t, l.y, l.x))
+
+
+def joined(lines: list[Line]) -> str:
+    """Lines of one paragraph run on, everything else is set apart."""
+    text, last = "", None
+    for line in lines:
+        same = last is not None and last.t == line.t and 0 <= line.y - last.y <= 2.2 * max(last.height, 12) \
+            and abs(line.x - last.x) < 60
+        text += (" " if same else " / " if text else "") + line.text
+        last = line
+    return text
+
+
+@dataclass
+class Digest:
+    text: str
+    speech_tokens: int
+    screen_tokens: int
+    shortened: bool              # speech is without its small words
+    left_out: int                # letters of screen words that did not fit
+    step: float                  # seconds between two looks at the recording
+
+    def parts(self) -> list[str]:
+        """The same text in pieces small enough for any app, cut between time marks."""
+        pieces, piece = [], ""
+        for block in re.split(r"(?m)^(?=\[)", self.text):
+            if piece and len(piece) + len(block) > PART_LETTERS:
+                pieces.append(piece)
+                piece = ""
+            piece += block
+        return pieces + [piece]
+
+
+def read_backup(folder: Path) -> tuple[list, list[Line], list[float]]:
+    """(speech, readable lines on screen, times the recording was looked at)"""
+    db = sqlite3.connect(Path(folder) / "backup" / "index.db")
+    try:
+        speech = db.execute("SELECT t, text FROM entries WHERE kind = 'speech' ORDER BY t, id").fetchall()
+        rows = db.execute("SELECT t, text, x, y, w, h FROM entries WHERE kind = 'screen text' "
+                          "ORDER BY t, y, x").fetchall()
+        looks = [t for t, in db.execute("SELECT t FROM entries WHERE kind = 'thumbnail' ORDER BY t")]
+    finally:
+        db.close()
+    spoken = {stem(w) for _, text in speech for w in words_of(text)}
+    return speech, real_lines(rows, spoken), looks
+
+
+def all_words(lines: list[Line], start: float, end: float) -> str:
+    """Everything readable on screen in a stretch, each line once, for a closer look."""
+    return joined(new_lines([line for line in lines if start <= line.t <= end]))
+
+
+def where_shown(lines: list[Line], words: str) -> list[Line]:
+    """Every time these words came on screen: the last look of each stay, when most is filled in."""
+    wanted, found, last = "".join(words_of(words)) or words.lower().strip(), [], None
+    for line in lines:
+        if wanted and wanted in "".join(line.words):
+            if last is not None and line.t - last.t > RECENT / 3:
+                found.append(last)
+            last = line
+    return found + ([last] if last else [])
+
+
+def digest(folder: Path, duration: float) -> Digest:
+    speech, lines, looks = read_backup(folder)
+    lines = new_lines(lines)
+    weigh(lines, speech)
+    said = sum(cost(text) for _, text in speech)
+    kept = within(lines, int(max(SCREEN_SHARE * said, WHOLE - (1 + SCREEN_SHARE) * said)))
+    shown_ids = {id(line) for line in kept}
+    missing = [line for line in lines if line.worth > 0 and id(line) not in shown_ids]
+    lines = kept
+    shorten = said > WHOLE
+
+    blocks, said_size, shown_size = [], 0, 0
+    s = l = m = 0
+    for start in range(0, int(duration) + 1, STEP):
+        said, shown, more = [], [], 0
+        while s < len(speech) and speech[s][0] < start + STEP:
+            said.append(brief(speech[s][1]) if shorten else " ".join(speech[s][1].split()))
+            s += 1
+        while l < len(lines) and lines[l].t < start + STEP:
+            shown.append(lines[l])
+            l += 1
+        while m < len(missing) and missing[m].t < start + STEP:
+            more += len(missing[m].text)
+            m += 1
+        if not said and not shown and not more:
+            continue
+        block = f"[{short_clock(start)}]"
+        if said:
+            block += " " + " ".join(said)
+            said_size += cost(" ".join(said)) + 5
+        if shown or more >= LEAST_MORE:
+            on_screen = joined(shown) + (f" (+{more} letters)" if more >= LEAST_MORE else "")
+            block += "\nON SCREEN: " + on_screen.strip()
+            shown_size += cost(on_screen) + 4
+        blocks.append(block)
+    step = (looks[-1] - looks[0]) / (len(looks) - 1) if len(looks) > 1 else STEP
+    return Digest("\n".join(blocks) + "\n", said_size, shown_size, shorten, sum(len(line.text) for line in missing), step)

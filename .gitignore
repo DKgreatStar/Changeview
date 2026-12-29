@@ -1,0 +1,20 @@
+__pycache__/
+*.py[cod]
+*.egg-info/
+build/
+dist/
+.venv/
+venv/
+.pytest_cache/
+.DS_Store
+# never publish keys or recordings
+.env
+*.mp4
+*.mov
+*.webm
+*.mkv
+sessions/
+mysession/
+pilot/
+results/
+sample-screens/
