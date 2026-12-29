@@ -188,6 +188,34 @@ the steps of the drawing and answered questions about things that are only visib
 ChangeView was clearly better at details, but plain pictures described the order of the work better, and for less money. In one video ChangeView
 left out whole stages. The pictures came without subtitles, and pictures with subtitles were not tested.
 
+**Version 0.11 on real YouTube pages** (29 December 2026). Three videos: 5 and 21 minutes of drawing, and a 21-minute screen recording that had never
+been used to improve ChangeView. For each, Claude Haiku 5.5 described the course in steps and answered 10 questions about things that were seen and
+not said. Two graders who did not know the setups gave points, 61 at most:
+
+| | Points, round 1 | Points, round 2 | Right answers of 30 | Price, both rounds |
+|---|---|---|---|---|
+| ChangeView 0.11 | **48.75** | **49.5** | **22 and 23** | $0.0448, $0.0439 |
+| 48 even pictures and the subtitles | 38.25 | 34.25 | 18 and 15 | $0.0384, $0.0407 |
+| ChangeView 0.10 | 47.25 | not repeated | 22 | $0.0589 |
+| 48 even pictures | 36.5 | not repeated | 15 | $0.0375 |
+| ChangeView 0.11, one sheet of small pictures and at most 3 looks | 35.75 | not repeated | 12 | $0.0312 |
+| Subtitles only | 16.25 | not repeated | 0 | **$0.0116** |
+
+- On the 5-minute video, both ways are about equal over the two rounds. ChangeView's lead comes from the longer ones.
+- Versions 0.10 and 0.11 read the same finished recordings. Their difference in price is mostly chance. What 0.11 changes here is the waiting:
+
+| Seconds until | 5 minutes | 21 minutes | 21 minutes, new | 1:57 hours |
+|---|---|---|---|---|
+| A first answer from the words is possible | 9 | 11 | 18 | 11 |
+| A chosen moment is there with its picture | advert still playing | advert still playing | 38 | 38 |
+| Every moment has been looked at | 375 | 500 | 370 | not finished: 909 of 1,500 in 10.5 minutes, then the drive was full |
+
+These times were taken on a computer that was busy with other work. **Live, with an AI:** asked one spoken and one visual question about the new
+21-minute video, Claude Haiku 5.5 opened it itself and had both right after 73 seconds, 6 steps and $0.0054, with 40 of 319 moments looked at.
+
+**Tighter crops** (0.11 against 0.10, 24 runs with Claude Haiku 5.5 on six made-up screen recordings). Recordings watched change by change cost about 10%
+less, with 71 of 72 answers right against 69 of 72. A recording of a large table saved far more, which would raise the average to 33%.
+
 ## Notes on the other tests
 
 - The shop was tested again after fixes that came from a first run on the same shop, so that result is not fresh.

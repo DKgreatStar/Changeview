@@ -135,6 +135,7 @@ class PretendBrowser:
 @pytest.fixture
 def pretend(monkeypatch):
     monkeypatch.setattr(mcp_server, "LOW_DISK", 0)      # the tests must not depend on how full this computer is
+    monkeypatch.setattr(mcp_server, "FULL_DISK", 0)
     made = PretendBrowser()
     yield made
     made.server.close()
@@ -652,3 +653,10 @@ def test_an_ai_that_keeps_on_looking_is_stopped(folder, pretend, monkeypatch):
     assert [failed for failed, _ in looks] == [False] * 12 + [True] * 2 and "LIMIT REACHED" in looks[12][1][0]
     monkeypatch.setattr(mcp_server, "NEW_QUESTION", -1)                  # the person asked something else
     assert not any(failed for failed, _ in run(folder, *[look] * 14, **allowed))
+
+
+def test_a_recording_ends_before_the_drive_is_full(folder, pretend, monkeypatch):
+    monkeypatch.setattr(mcp_server, "FULL_DISK", 10 ** 18)
+    pretend.length, pretend.video = 200, video_answer
+    (failed, parts), = run(folder, ("record_tab", {"whole_video": True}), **options(pretend))
+    assert not failed and "drive is nearly full" in parts[0] and "Only 1 of 50 moments were seen" in parts[0], parts

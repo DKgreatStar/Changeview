@@ -96,6 +96,7 @@ WHOLE_EVERY, WHOLE_LOOKS = 4, 1500     # for a whole video: seconds between look
 TOGETHER = ("Every further look rereads everything so far. If this shows it, answer now; if not, say what you "
             "found and that you are not sure.")
 MARK = "made-by-changeview"            # a file in its temporary folders
+FULL_DISK = 200_000_000      # with less than this left, a recording ends early instead of filling the drive
 LOW_DISK = 1_000_000_000
 ADVERT_SECONDS = 120         # how long record_tab lets an advert play out
 MOST_MOMENTS_CLOSER = 16     # in one look_closer
@@ -731,6 +732,11 @@ def record_looks(folder: Path, job: dict, config: Config, tab: browser.Tab, port
                 stops = in_turn(video_times, every, job) if whole_video else \
                     enumerate(video_times or np.arange(0, seconds + 0.001, every).tolist())
                 for i, planned in stops:
+                    if first is not None and shutil.disk_usage(folder).free < FULL_DISK:
+                        session.warnings.append(f"Stopped early at {clock(planned)}, because this computer's drive is nearly full." + (
+                            f" Only {len(job['looked'])} of {job['planned']} moments were seen." if whole_video else ""))
+                        stopped = True
+                        break
                     try:
                         if video_times:
                             for left in reversed(range(WAKE_TRIES)):

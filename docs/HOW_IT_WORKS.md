@@ -33,6 +33,9 @@ frames gives the wrong time. Times come from the video itself, and zoom checks w
 **Never cut a word in half.** When $741 becomes $749, only one digit changes. The crop grows to cover
 the whole number and a little of its surroundings.
 
+**Leave out what stayed the same.** Around that, the unchanged background is cut away, whatever its colour. Filmed parts keep their
+surroundings, because a scrap of a face or a landscape means nothing alone. The text says where the crop was on the screen.
+
 **Say which row it is.** A crop that only shows "Urgent" does not tell which row of a table changed, and
 in tests Claude sometimes picked the wrong one. The text with a small crop also lists what stands
 further left on the same line. This needs the text reader.
@@ -67,6 +70,13 @@ that were on screen and were not said. Speech over about 45,000 tokens loses its
 because without "was", "he was fired" would say the opposite. What the text reader made of faces and scenery is left
 out: a word has to look like a word, or be read twice, or be said. When not all screen words fit, headings go first,
 then short labels, then lines with names and numbers that were not said. The text says how much was left out, and where.
+
+**The words come first.** The transcript of a YouTube video is opened and read before any picture, even while an advert plays. The AI can
+answer from it at once and says that it has not seen the pictures yet. A moment it asks for goes to the front of the queue. After
+that comes one look a minute, then the rest. If an advert can be skipped, ChangeView presses the site's own button.
+
+**Not without end.** After 12 closer looks at one recording in a row, the AI is told to answer with what it has and to say what it is not
+sure of. A limit of 3 was cheaper, but lost almost half of the right answers.
 
 **Then one closer look.** `look_closer` takes everything an AI still needs in one call. For words, it gives the screens
 they were on as sharp pictures. For time marks, it gives pictures of the 45 seconds around them, without repeats, plus

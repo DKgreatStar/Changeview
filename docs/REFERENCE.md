@@ -65,13 +65,14 @@ debugging port, such as `--remote-debugging-port=9222`. Use `--browser-port` for
 Then ask something like *"Watch the dashboard tab for five minutes and tell me what changed"* or *"In the
 video in my YouTube tab, what is on screen at 25:30?"* The tab can stay behind other windows.
 
-`record_tab` does the looking itself and sends the AI no pictures until it asks for some. It lets adverts
-play, leaves copy-protected video alone, and puts the video back where it was.
+`record_tab` does the looking itself and sends the AI no pictures until it asks for some. It waits for
+adverts, or skips them when the site offers that, leaves copy-protected video alone, and puts the video back where it was.
 
 **Whole videos:** *"Watch the whole video in my YouTube tab and explain it."* ChangeView goes through it by
-itself, one look every four seconds (every six for the longest videos). In tests, 83 minutes took 26 minutes and
-2 hours 40 took 36, adverts included, with about 300 to 400 MB each. If the site shows a transcript, open that
-panel first, so that speech is included. The AI cannot answer questions about the video before that is finished. The computer is kept awake meanwhile, but closing a laptop's lid can still
+itself, one look every four seconds (every six for the longest videos). In tests, 21 minutes took 6 to 8 minutes and
+about 60 MB, and two hours took 15 to 20 minutes and about 250 MB. You can ask at once: on YouTube, ChangeView opens the transcript by itself, and the AI
+answers from the words until the pictures are there. On other sites, open the transcript panel first. If the drive
+gets nearly full, the recording ends early, keeps what it has and says so. The computer is kept awake meanwhile, but closing a laptop's lid can still
 put it to sleep. ChangeView then tries to reconnect and carry on. That is tested only with a simulated sleep.
 
 ### Desktop mode (experimental): look at desktop apps sharply
