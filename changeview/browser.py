@@ -94,7 +94,7 @@ SHOW_TRANSCRIPT = """(() => {
   const more = document.querySelector('ytd-watch-metadata #description #expand, ytd-watch-metadata tp-yt-paper-button#expand');
   if (more && more.checkVisibility()) more.click();
   const button = document.querySelector('ytd-video-description-transcript-section-renderer button');
-  if (!button) return false;
+  if (!button) return null;                    // the page is still loading, or this video has none
   button.click();
   return true;
 })()"""
@@ -465,10 +465,10 @@ class TabLink:
         """What was said, if the page shows a transcript with times. The person or AI opens that panel."""
         return find_transcript(self._run("document.body ? document.body.innerText.slice(0, 5000000) : ''", whole=True) or "", length)
 
-    def show_transcript(self) -> bool:
-        """Open the list of what is said, on a site where it is known how. False when there is none (yet)."""
+    def show_transcript(self) -> bool | None:
+        """Open the list of what is said. None when this site can have one but shows no button (yet)."""
         try:
-            return self._run(SHOW_TRANSCRIPT) is True
+            return self._run(SHOW_TRANSCRIPT)
         except LinkLost:
             raise
         except BrowserProblem:

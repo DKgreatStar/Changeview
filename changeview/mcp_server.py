@@ -656,7 +656,8 @@ def moved_folders() -> list[Path]:
     return [p for p in found if p.is_absolute()]
 
 
-WORDS_WAIT = 8               # seconds a site may take to show what is said, once it was asked
+WORDS_WAIT = 8               # seconds a site may take to show what is said
+WORDS_LATE = 90              # after that, keep trying this long while the pictures come in
 
 
 def record_looks(folder: Path, job: dict, config: Config, tab: browser.Tab, port: int,
@@ -681,7 +682,9 @@ def record_looks(folder: Path, job: dict, config: Config, tab: browser.Tab, port
                 raise browser.BrowserProblem("There is no video on that page.")
             if whole_video:
                 spoken: list = []
-                asked = {"next": 0.0, "opened": False}
+                asked = {"next": 0.0, "opened": False, "length": 0.0}
+                no_words = ("No speech was saved, because the page shows no transcript. If the site has a "
+                            "\"Show transcript\" button, open it and record again.")
 
                 def meanwhile() -> None:       # what was said can be read while an advert is still playing
                     if spoken or not pipeline.backup:
@@ -693,7 +696,9 @@ def record_looks(folder: Path, job: dict, config: Config, tab: browser.Tab, port
                     if spoken:
                         for t, words in spoken:
                             pipeline.backup.add(t, "speech", words)
-                        session.duration = spoken[-1][0]
+                        session.duration = asked["length"] or spoken[-1][0]
+                        if no_words in session.warnings:
+                            session.warnings.remove(no_words)
                         pipeline.publish()
                         job["usable"].set()
 
@@ -701,20 +706,19 @@ def record_looks(folder: Path, job: dict, config: Config, tab: browser.Tab, port
                 every = max(every, length / WHOLE_LOOKS)
                 video_times = np.round(np.arange(0, max(length - 0.5, 0.001), every), 3).tolist()
                 job["planned"], job["grid"] = len(video_times), (every, len(video_times) - 1)
-                session.duration = length
+                session.duration = asked["length"] = length
                 if pipeline.backup:
                     until = time.monotonic() + WORDS_WAIT
                     while True:                # the words are the quickest way to a first answer, so they are worth a moment
                         meanwhile()
-                        if spoken or not asked["opened"] or time.monotonic() > until:
+                        if spoken or asked["opened"] is False or time.monotonic() > until:
                             break
                         link.listen(0.3)
                     said = link.transcript(length) or spoken
                     for t, words in [line for line in said if line not in spoken]:
                         pipeline.backup.add(t, "speech", words)
                     if not said:
-                        session.warnings.append("No speech was saved, because the page shows no transcript. If the "
-                                                "site has a \"Show transcript\" button, open it and record again.")
+                        session.warnings.append(no_words)
             first: np.ndarray | None = None
             last: np.ndarray | None = None
             direct, blurred, stopped = bool(video_times), False, False
@@ -774,6 +778,8 @@ def record_looks(folder: Path, job: dict, config: Config, tab: browser.Tab, port
                     last = image
                     job["reached"], job["looks"] = t, job.get("looks", 0) + 1
                     if whole_video:
+                        if time.monotonic() - began < WORDS_LATE:
+                            meanwhile()                    # a slow page can show the words after all
                         pipeline.read_first = i in job["asked"]
                         pipeline.keep(Frame(t, image), follows)
                         session.duration = length

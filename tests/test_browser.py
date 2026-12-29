@@ -44,7 +44,7 @@ class PretendBrowser:
         self.asked, self.restored, self.looked = [], [], []
         self.pressed, self.skips, self.skip_button = [], 0, None
         self.silent = False
-        self.length, self.page, self.unopened = 7200, "", ""
+        self.length, self.page, self.unopened, self.not_yet = 7200, "", "", 0
         self.server = socket.create_server(("127.0.0.1", 0))
         self.port = self.server.getsockname()[1]
         threading.Thread(target=self._serve, daemon=True).start()
@@ -116,6 +116,9 @@ class PretendBrowser:
             self.skips += 1
             return {"result": {"value": self.skip_button}}
         if script == browser.SHOW_TRANSCRIPT:
+            if self.not_yet:
+                self.not_yet -= 1
+                return {"result": {"value": None}}
             self.page, opened, self.unopened = self.unopened or self.page, bool(self.unopened), ""
             return {"result": {"value": opened}}
         if "innerText" in script:
@@ -469,6 +472,23 @@ def test_the_words_are_opened_when_the_site_hides_them(folder, pretend):
     name = parts[0].split("Recording name: ")[1].split("\n")[0]
     (_, seen), = run(folder, ("whole_recording", {"recording": name}), **options(pretend))
     assert "spoken words 230" in " ".join(p for p in seen if isinstance(p, str))
+
+
+@pytest.mark.parametrize("wait", [8, 0])
+def test_the_words_are_found_on_a_page_that_loads_slowly(folder, pretend, monkeypatch, wait):
+    """The button came a moment later than the video. The words were then missed for the whole recording."""
+    monkeypatch.setattr(mcp_server, "WORDS_WAIT", wait)
+    pretend.video, pretend.length, pretend.unopened, pretend.not_yet = video_answer, 240, TRANSCRIPT, 1
+    (failed, parts), = run(folder, ("record_tab", {"whole_video": True, "every": 2}), **options(pretend))
+    assert not failed, parts
+    name = parts[0].split("Recording name: ")[1].split("\n")[0]
+    for _ in range(60):
+        (_, seen), = run(folder, ("whole_recording", {"recording": name}), **options(pretend))
+        text = " ".join(p for p in seen if isinstance(p, str))
+        if "spoken words 230" in text:
+            break
+        time.sleep(0.5)
+    assert "spoken words 230" in text and "No speech" not in text
 
 
 def test_a_missing_transcript_is_mentioned(folder, pretend):
