@@ -116,7 +116,7 @@ def test_existing_settings_are_kept_backed_up_and_never_shown(home):
     assert setup(home, said, answers=["3", "y", "y"]) == 0
     data = json.loads(path.read_text())
     assert data["theme"] == "dark" and data["mcpServers"]["mail"] == OTHERS["mcpServers"]["mail"]
-    assert set(data["mcpServers"]) == {"mail", "changeview", "changeview-web"}
+    assert set(data["mcpServers"]) == {"mail", "changeview", "changeview-web", "changeview-video"}
     kept, = backups(path)
     assert kept.read_bytes() == before
     text = "\n".join(said)

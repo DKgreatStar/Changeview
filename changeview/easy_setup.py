@@ -34,7 +34,7 @@ SENTENCES = {
             "Use the changeview-web tools. In the open tab, find when this was last updated.",
             "Use the changeview-web tools. Fill in the form on this page with test data, but do not send it."],
 }
-SENTENCES["both"] = [SENTENCES["videos"][0], SENTENCES["videos"][1], SENTENCES["web"][0]]
+SENTENCES["both"] = [SENTENCES["videos"][0], "Use the changeview-video tools. What is the video in my YouTube tab about?", SENTENCES["web"][0]]
 
 
 class SettingsProblem(Exception):
@@ -162,6 +162,8 @@ def entries(use: str, python: str, app: str) -> dict:
         wanted["changeview"] = ["-P", "-m", "changeview", "mcp"]
     if use in ("web", "both"):
         wanted["changeview-web"] = ["-P", "-m", "changeview", "mcp", "--web"]
+    if use == "both":                          # it reads tabs of the browser, so only when web pages are allowed too
+        wanted["changeview-video"] = ["-P", "-m", "changeview", "mcp", "--video"]
     kind = {} if app == "claude-desktop" else {"type": "stdio"}
     return {name: {**kind, "command": python, "args": args} for name, args in wanted.items()}
 
