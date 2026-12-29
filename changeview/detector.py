@@ -227,7 +227,17 @@ class ChangeDetector:
         if due:
             return due
 
-        boxes = self.merge_overlaps([self.pad(cover_words(image, b), width, height) for b in ready])
+        if self.config.crop_style == "context":
+            boxes = [self.pad(cover_words(image, b), width, height) for b in ready]
+        else:
+            from .exact import exact_box, is_drawn
+            boxes = []
+            for b in ready:
+                words = cover_words(image, b)
+                tight = exact_box(image, b, words)
+                # In filmed pictures a small piece without its surroundings says nothing
+                boxes.append(tight if is_drawn(image, self.reference, tight) else self.pad(words, width, height))
+        boxes = self.merge_overlaps(boxes)
         crop_cost = sum(image_tokens(b[2], b[3], tier) for b in boxes)
         if len(boxes) > self.config.max_crops_per_step or \
                 crop_cost > picture_cost:

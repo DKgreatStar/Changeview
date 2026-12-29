@@ -17,6 +17,7 @@ import numpy as np
 from .backup import BackupStore, clock
 from .compact import compact
 from .config import Config
+from . import exact
 from .detector import Box, ChangeDetector
 from .frames import Frame, open_source, write_image
 from .patterns import PatternTracker
@@ -38,6 +39,7 @@ class Event:
     words: str = ""                    # text read at original resolution
     group: int = 0                     # crops taken from the same frame share this
     layout: str = ""                   # for a packed picture: where each piece belongs
+    placed: bool = False             # the note already says where it is
 
 
 @dataclass
@@ -51,6 +53,7 @@ class Session:
     source: str = ""
     warnings: list[str] = field(default_factory=list)
     events: list[Event] = field(default_factory=list)
+    complete: bool = True            # False while a long recording can be read, but is still being made
 
     @property
     def scale(self) -> float:
@@ -62,7 +65,9 @@ class Session:
     def save(self) -> None:
         data = asdict(self)
         data["folder"] = ""
-        (self.folder / "session.json").write_text(json.dumps(data, indent=1), encoding="utf-8")
+        fresh = self.folder / "session.new"              # swapped in whole, because others may be reading it
+        fresh.write_text(json.dumps(data, indent=1), encoding="utf-8")
+        os.replace(fresh, self.folder / "session.json")
 
     @classmethod
     def load(cls, folder: str | Path) -> "Session":
@@ -104,7 +109,7 @@ def describe(event: Event, session: Session, layout: bool = True) -> str:
     text = f"[IMG {event.mark}, {clock(event.t)}] {event.note}"
     if event.layout and layout:
         text += f". {event.layout}"
-    if event.box and event.kind != "full":
+    if event.box and event.kind != "full" and not event.placed:
         x, y, w, h = to_small(event.box, session.scale)
         text += f" at x={x}, y={y}, width={w}, height={h}"
     if event.words:
@@ -163,10 +168,15 @@ class Pipeline:
                 "Text reader is off because Tesseract or its English language data was not found, so "
                 "small text is not read and text search in the backup will not work.")
         self.pool = ThreadPoolExecutor()
+        self.first = ThreadPoolExecutor(1)       # for looks someone is waiting for
+        self.read_first = False
         # Each waiting picture takes memory, so the video waits when reading falls behind
         self.slots = threading.Semaphore(4 * (os.cpu_count() or 1))
         self.reading: list = []          # (event or time, future)
         self.group = 0
+        self._next_text = self._next_thumb = 0.0
+        self._last_read: np.ndarray | None = None
+        self._unread = 0
 
     def _read_with_row(self, crop: np.ndarray, left: np.ndarray) -> tuple[list[Line], list[Line]]:
         lines = self.reader.read(crop)
@@ -175,6 +185,9 @@ class Pipeline:
         return lines, self.reader.read(left, scattered=True) if named else []
 
     def _read(self, target, image: np.ndarray, left: np.ndarray | None = None) -> None:
+        if self.read_first:
+            self.reading.append((target, self.first.submit(self.reader.read, image)))
+            return
         self.slots.acquire()
         job = self.pool.submit(self.reader.read, image) if left is None else \
             self.pool.submit(self._read_with_row, image, left)
@@ -216,9 +229,42 @@ class Pipeline:
         else:
             self._add(frame.t, kind, note, crop, box, sharp=crop)
 
+    def _send_exact(self, frame: Frame, boxes: list[Box]) -> None:
+        """Only what changed (on trial). The place is given as the middle, in small-picture pixels."""
+        style, usual, left = self.config.crop_style, 1 / self.session.scale, []
+        place = lambda b: f"x={round((b[0] + b[2] / 2) * usual)} y={round((b[1] + b[3] / 2) * usual)}"
+        for box in boxes:
+            x, y, w, h = box
+            crop, before = (im[y:y + h, x:x + w] for im in (frame.image, self.detector.reference))
+            if style == "text":
+                now, sure = exact.words_of(self.reader, crop)
+                was, sure_before = exact.words_of(self.reader, before)
+                blank = float(before.std()) < 4
+                if sure >= exact.SURE and now and (blank or sure_before >= exact.SURE and was != now):
+                    self._add(frame.t, "crop", f'Now at {place(box)}: "{now}"' + ("" if blank else f' (was "{was}")'), None, box)
+                    self.session.events[-1].placed = True
+                    continue
+            left.append((box, crop if style == "tight" else exact.resized(crop, exact.shrink_to(crop, usual))))
+        if style in ("pieces", "text") and len(left) > 1:
+            sheet = exact.sheet_of([crop for _, crop in left])
+            self._add(frame.t, "crop", f"{len(left)} places changed. In reading order, their middles: "
+                      + "; ".join(place(b) for b, _ in left), sheet)
+            return
+        for box, crop in left:
+            event = self._add(frame.t, "crop", f"Now at {place(box)}", crop, box)
+            event.placed = True
+            if self.can_read and style != "text":         # the words are read as before, with the row they belong to
+                x, y, w, h = box
+                left_side = frame.image[y:y + h, :x].copy() if x > 60 and w < self.session.width / 2 else None
+                self._read(event, frame.image[y:y + h, x:x + w].copy(), left_side)
+
     # ---- main loop -------------------------------------------------------
-    def keep(self, frame: Frame) -> None:
-        """Only file this look for searching and the overview, without preparing pictures of changes."""
+    def keep(self, frame: Frame, follows: bool = True) -> None:
+        """Only file this look for searching and the overview, without preparing pictures of changes.
+
+        `follows` is False when the look before it was not the one just before it in time."""
+        if not follows:
+            self._last_read = None
         s = self.session
         if not s.width:
             s.height, s.width = frame.image.shape[:2]
@@ -261,8 +307,11 @@ class Pipeline:
         if decision.kind == "full":
             self._send_full(frame, decision.reason)
         elif decision.kind == "crops":
-            for box in decision.boxes:
-                self._send_crop(frame, box, "This area now looks like this")
+            if self.config.crop_style == "context":
+                for box in decision.boxes:
+                    self._send_crop(frame, box, "This area now looks like this")
+            else:
+                self._send_exact(frame, decision.boxes)
         elif decision.kind == "scroll":
             way = "up" if decision.scroll_by > 0 else "down"
             x, y, w, h = to_small(decision.scroll_area, s.scale)
@@ -276,13 +325,10 @@ class Pipeline:
 
     def _index(self, frame: Frame) -> None:
         """Regular entries that do not depend on the change detector."""
-        if not hasattr(self, "_next_text"):
-            self._next_text = self._next_thumb = 0.0
-            self._last_read = None
-        if frame.t >= self._next_thumb:
+        if not self.config.thumbnail_seconds or frame.t >= self._next_thumb:
             self.backup.add_thumbnail(frame.t, frame.image)
             self._next_thumb = frame.t + self.config.thumbnail_seconds
-        if self.can_read and frame.t >= self._next_text:
+        if self.can_read and (not self.config.index_text_seconds or frame.t >= self._next_text):
             self._next_text = frame.t + self.config.index_text_seconds
             if self._last_read is None or \
                     cv2.countNonZero(self.detector.changed_mask(frame.image, self._last_read)) > 0:
@@ -303,11 +349,32 @@ class Pipeline:
             self._send_full(self.last_frame, "how it looks at the end")
             self.detector.changes_since_full = 0
 
+    def publish(self) -> None:
+        """Let others read what there is so far, while more looks are still being added."""
+        waiting = []
+        for target, job in self.reading:
+            if isinstance(target, Event) or not job.done():
+                waiting.append((target, job))
+                continue
+            try:
+                for line in job.result():
+                    self.backup.add(target, "screen text", line.text, line.box)
+            except (RuntimeError, OSError):
+                self._unread += 1
+        self.reading = waiting
+        self.backup.db.commit()
+        self.session.complete = False
+        try:
+            self.session.save()
+        except PermissionError:                # Windows: being read at this very moment. The next one will do
+            pass
+
     def finish(self) -> Session:
+        self.session.complete = True
         if self.session.events:
             self._send_what_was_waiting()
         limit = 9 * self.session.scale        # shorter letters are hard to read when shrunk
-        failed = 0
+        failed = self._unread
         for target, job in self.reading:
             try:
                 lines = job.result()
@@ -332,6 +399,7 @@ class Pipeline:
                 for line in lines:
                     self.backup.add(target, "screen text", line.text, line.box)
         self.pool.shutdown()
+        self.first.shutdown()
         if failed:
             self.session.warnings.append(f"The text in {failed} of {len(self.reading)} pictures could not be read.")
         if self.backup:
@@ -345,6 +413,7 @@ class Pipeline:
     def abandon(self) -> None:
         """Stop early and let go of every file, because Windows cannot delete files in use."""
         self.pool.shutdown(cancel_futures=True)
+        self.first.shutdown(cancel_futures=True)
         if self.backup:
             self.backup.discard()
 

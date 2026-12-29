@@ -10,7 +10,9 @@ their own servers, in web.py and desktop.py.
 from __future__ import annotations
 
 import ctypes
+import functools
 import hashlib
+import json
 import os
 import re
 import shutil
@@ -34,7 +36,7 @@ from pydantic import BeforeValidator, Field
 
 from . import __version__, browser
 from .ask import Assistant, close_up
-from .backup import clock
+from .backup import BackupStore, clock
 from .captions import Part, length_of, shots_and_captions
 from .compact import compact
 from .config import Config, private_folder
@@ -85,6 +87,11 @@ USUAL_FOLDERS = ("Desktop", "Documents", "Downloads", "Pictures", "Videos", "Mov
 VIDEO_TYPES = {".mp4", ".mov", ".webm", ".mkv", ".avi", ".m4v"}
 WAIT_SECONDS = 40            # apps give up on slow tools, so long jobs continue in the background
 MAX_LOOKS = 300              # in one record_tab
+FIRST_PASS = 60              # a whole video is first looked at this far apart, so that it can be used early
+PUBLISH_SECONDS = 2          # between moments at which others can read what a running recording has so far
+SHORT_VIDEO = 40             # moments: a video with fewer is soon done, so the AI may as well wait
+FETCH_SECONDS = 25           # for moments that are asked for before the recording got to them
+FETCH_LOOKS = 20             # the most of those for one call: each takes about a second
 WHOLE_EVERY, WHOLE_LOOKS = 4, 1500     # for a whole video: seconds between looks, and the most looks
 TOGETHER = ("Every further look rereads everything so far. If this shows it, answer now; if not, say what you "
             "found and that you are not sure.")
@@ -391,6 +398,13 @@ def stay_awake() -> Iterator[None]:
         ask(0x80000000)
 
 
+def finished(folder: Path) -> bool:
+    try:
+        return json.loads((folder / "session.json").read_text(encoding="utf-8")).get("complete", True)
+    except (OSError, ValueError):
+        return False
+
+
 def put_away(unfinished: Path, final: Path) -> None:
     """Give a finished recording its real name.
 
@@ -472,9 +486,10 @@ class Recordings:
         name = f"{plain}-{os.urandom(4).hex()}"
         private_folder(self.folder)
         for left in self.folder.glob(".*.unfinished"):       # cut off when an app was closed
-            if time.time() - left.stat().st_mtime > 86_400 and not (left / "session.json").exists():
+            if time.time() - left.stat().st_mtime > 86_400 and not finished(left):
                 shutil.rmtree(left, ignore_errors=True)
-        job = {"reached": 0.0, "problem": "", "done": threading.Event()}
+        job = {"reached": 0.0, "problem": "", "done": threading.Event(), "usable": threading.Event(),
+               "use": threading.RLock(), "wanted": [], "looked": set(), "unread": set(), "asked": set(), "ended": threading.Event()}
 
         def work() -> None:
             unfinished, taken = self.folder / f".{name}.unfinished", False
@@ -482,23 +497,71 @@ class Recordings:
                 with stay_awake():
                     take(unfinished, job)
                 taken = True
-                put_away(unfinished, self.folder / name)
+                with job["use"]:               # not while a tool is reading it under its unfinished name
+                    put_away(unfinished, self.folder / name)
+                    job["done"].set()
             except Exception as problem:       # reported to the AI on its next call
                 job["problem"] = str(problem) or type(problem).__name__
                 if taken:                      # it cannot be made again as easily as a processed file
                     job["problem"] += f" The recording itself is complete and was kept in {unfinished}"
                 else:
-                    shutil.rmtree(unfinished, ignore_errors=True)
+                    with job["use"]:
+                        shutil.rmtree(unfinished, ignore_errors=True)
+                        job["done"].set()
             finally:
                 job["done"].set()
+                job["usable"].set()
 
         with self.lock:
             self.jobs[name] = job
         threading.Thread(target=work, daemon=True).start()
         return name
 
+    @contextmanager
+    def hold(self, name: str) -> Iterator[None]:
+        """Keep a recording that is still being made in its place while a tool reads it."""
+        job = self.jobs.get(name)
+        if not job or "use" not in job:
+            yield
+            return
+        job["usable"].wait(WAIT_SECONDS)
+        with job["use"]:
+            yield
+
+    def fetch(self, name: str, times: list[float]) -> None:
+        """Ask a recording that is still being made to look at these moments first, and wait for them."""
+        job = self.jobs.get(name)
+        if not job or job["done"].is_set() or not job.get("grid"):
+            return
+        every, last = job["grid"]
+        places = list(dict.fromkeys(min(max(0, int(t // every)), last) for t in times))
+        places = [i for i in places if i not in job["looked"]]
+        if len(places) > FETCH_LOOKS:              # evenly from all that was asked for
+            places = [places[int(i * len(places) / FETCH_LOOKS)] for i in range(FETCH_LOOKS)]
+        job["wanted"] += places
+        give_up = time.monotonic() + FETCH_SECONDS
+        while time.monotonic() < give_up and not job["done"].is_set() and not job["ended"].is_set():
+            if all(i in job["looked"] for i in places) and not job["unread"].intersection(places):
+                return
+            time.sleep(0.1)
+
+    def progress(self, name: str) -> str:
+        """What to tell the AI about a recording that is still being made. Empty when it is complete."""
+        job = self.jobs.get(name)
+        if not job or job["done"].is_set() or "use" not in job or not job["usable"].is_set():
+            return ""
+        if not job["looked"]:
+            return ("Only what was said is known so far, no pictures yet." + job.get("waiting", "") + " Answer from the "
+                    "words, and tell the user: \"I'm using the subtitles for now, so I can't see visuals yet.\" ")
+        return (f"ChangeView is still going through the pictures of this video: {len(job['looked'])} of {job['planned']} "
+                f"moments so far.{job.get('waiting', '')} ")
+
     def load(self, name: str) -> Path:
         job = self.jobs.get(name)
+        if job and "use" in job and not job["done"].is_set():
+            job["usable"].wait(WAIT_SECONDS)
+            if job["usable"].is_set() and not job["done"].is_set():
+                return self.folder / f".{name}.unfinished"
         if job and not job["done"].wait(WAIT_SECONDS):
             raise ToolError(f"{name} is not ready yet: reached {clock(job['reached'])}."
                             f"{job.get('waiting', '')} Try again.")
@@ -614,13 +677,27 @@ def record_looks(folder: Path, job: dict, config: Config, tab: browser.Tab, port
             if (video_times or whole_video) and before is None:
                 raise browser.BrowserProblem("There is no video on that page.")
             if whole_video:
-                length = video_length(link, job)
+                spoken: list = []
+
+                def meanwhile() -> None:       # what was said can be read while an advert is still playing
+                    if spoken or not pipeline.backup:
+                        return
+                    spoken.extend(link.transcript())
+                    if spoken:
+                        for t, words in spoken:
+                            pipeline.backup.add(t, "speech", words)
+                        session.duration = spoken[-1][0]
+                        pipeline.publish()
+                        job["usable"].set()
+
+                length = video_length(link, job, meanwhile)
                 every = max(every, length / WHOLE_LOOKS)
                 video_times = np.round(np.arange(0, max(length - 0.5, 0.001), every), 3).tolist()
-                job["planned"] = len(video_times)
+                job["planned"], job["grid"] = len(video_times), (every, len(video_times) - 1)
+                session.duration = length
                 if pipeline.backup:
-                    said = link.transcript(length)
-                    for t, words in said:
+                    said = link.transcript(length) or spoken
+                    for t, words in [line for line in said if line not in spoken]:
                         pipeline.backup.add(t, "speech", words)
                     if not said:
                         session.warnings.append("No speech was saved, because the page shows no transcript. If the "
@@ -629,10 +706,12 @@ def record_looks(folder: Path, job: dict, config: Config, tab: browser.Tab, port
             last: np.ndarray | None = None
             direct, blurred, stopped = bool(video_times), False, False
             missed: list[float] = []
-            in_a_row = 0
+            in_a_row, before_this, published = 0, -1, 0.0
             began = time.monotonic()
             try:
-                for i, planned in enumerate(video_times or np.arange(0, seconds + 0.001, every).tolist()):
+                stops = in_turn(video_times, every, job) if whole_video else \
+                    enumerate(video_times or np.arange(0, seconds + 0.001, every).tolist())
+                for i, planned in stops:
                     try:
                         if video_times:
                             for left in reversed(range(WAKE_TRIES)):
@@ -659,7 +738,8 @@ def record_looks(folder: Path, job: dict, config: Config, tab: browser.Tab, port
                         if first is None:
                             raise
                         why = str(problem) if isinstance(problem, browser.NoAnswer) else "The video no longer loads."
-                        session.warnings.append(f"Stopped early, before {clock(planned)}: {why}")
+                        session.warnings.append(f"Stopped early, before {clock(planned)}: {why}" + (
+                            f" Only {len(job['looked'])} of {job['planned']} moments were seen." if whole_video else ""))
                         stopped = True
                         break
                     except browser.BrowserProblem as problem:
@@ -674,13 +754,25 @@ def record_looks(folder: Path, job: dict, config: Config, tab: browser.Tab, port
                         session.warnings.append(f"Stopped at {clock(t)}, because the tab changed size.")
                         stopped = True
                         break
-                    if pipeline.backup and (last is None or not np.array_equal(image, last)):
+                    follows = not whole_video or i == before_this + 1
+                    if pipeline.backup and (last is None or not follows or not np.array_equal(image, last)):
                         originals.mkdir(exist_ok=True)
                         write_image(originals / timed_name(t), image)
                     last = image
                     job["reached"], job["looks"] = t, job.get("looks", 0) + 1
                     if whole_video:
-                        pipeline.keep(Frame(t, image))
+                        pipeline.read_first = i in job["asked"]
+                        pipeline.keep(Frame(t, image), follows)
+                        session.duration = length
+                        before_this = i
+                        if i in job["asked"]:
+                            job["unread"].add(i)           # before "looked", which fetch goes by
+                        job["looked"].add(i)
+                        if first is image or job["unread"] or time.monotonic() - published > PUBLISH_SECONDS:
+                            pipeline.publish()
+                            job["unread"] = {round(at / every) for at, _ in pipeline.reading} & job["asked"]
+                            published = time.monotonic()
+                            job["usable"].set()
                         continue
                     for _ in range(3):         # a scroll can leave more changes behind it
                         count = len(session.events)
@@ -688,6 +780,7 @@ def record_looks(folder: Path, job: dict, config: Config, tab: browser.Tab, port
                         if len(session.events) == count:
                             break
             finally:
+                job["ended"].set()
                 if before:
                     try:
                         link.restore_video(before)
@@ -712,7 +805,33 @@ def record_looks(folder: Path, job: dict, config: Config, tab: browser.Tab, port
         raise
 
 
-def video_length(link: browser.TabLink, job: dict) -> float:
+def in_turn(times: list[float], every: float, job: dict) -> Iterator[tuple[int, float]]:
+    """All moments of a whole video: what was asked for at once, then one a minute, then the rest in order."""
+    stride = max(1, round(FIRST_PASS / every))
+    given: set[int] = set()
+    for i in [*range(0, len(times), stride), *range(len(times))]:
+        while job["wanted"]:
+            asked = job["wanted"].pop(0)
+            if asked not in given:
+                given.add(asked)
+                job["asked"].add(asked)
+                yield asked, times[asked]
+        if i not in given:
+            given.add(i)
+            yield i, times[i]
+
+
+def pass_advert(link: browser.TabLink, job: dict) -> None:
+    """Skip an advert if the site offers that, and count how long adverts took."""
+    job["adverts"] = job.get("adverts", 0) + 0.5
+    try:
+        if link.skip_advert():
+            job["skipped"] = job.get("skipped", 0) + 1
+    except browser.BrowserProblem:
+        pass                                   # the next look at the video finds out what is wrong
+
+
+def video_length(link: browser.TabLink, job: dict, meanwhile: Callable = lambda: None) -> float:
     """Seconds. An advert has a length of its own, so wait until it is over."""
     began, state = time.monotonic(), {}
     loading = began                            # the video itself starts to load when the advert is over
@@ -724,11 +843,13 @@ def video_length(link: browser.TabLink, job: dict) -> float:
             continue
         if state.get("advert"):
             loading = time.monotonic()
+            pass_advert(link, job)
+            meanwhile()
         if state.get("duration") and not state.get("advert"):
             job.pop("waiting", None)
             return float(state["duration"])
-        job["waiting"] = " Waiting for the video, or for an advert to finish."
-        time.sleep(1)
+        job["waiting"] = " Waiting for the video, or for an advert, which is skipped as soon as the site allows it."
+        time.sleep(0.5)
     if state.get("advert"):
         raise browser.AdvertPlaying("An advert is still playing. Let it finish, then try again.")
     raise browser.BrowserProblem("The length of the video is unknown. It may be a live stream, or it did not load.")
@@ -777,9 +898,10 @@ def video_moment(link: browser.TabLink, t: float, first: np.ndarray | None,
         except browser.AdvertPlaying:
             if waited >= limit:
                 raise
-            job["waiting"] = " Waiting for an advert to finish. If it is long, the person can skip it in the browser."
-            time.sleep(1)
-            waited += 1                        # counted, because a clock would count sleeping as well
+            job["waiting"] = " Waiting for an advert. It is skipped as soon as the site allows it."
+            pass_advert(link, job)
+            time.sleep(0.5)
+            waited += 0.5                      # counted, because a clock would count sleeping as well
         except browser.VideoNotReady:
             tries += 1
             if tries >= TRIES:
@@ -797,6 +919,15 @@ def build_server(folders: list[str] | None = None, allow_screen: bool = False,
     home = Path(sessions).expanduser() if sessions else Path.home() / ".changeview" / "recordings"
     recordings = Recordings(home, config)
     server = MCPServer("changeview", instructions=INSTRUCTIONS, version=__version__, log_level="WARNING")
+
+    def steady(tool: Callable) -> Callable:
+        """A recording that is still being made stays where it is while this tool reads it."""
+        @functools.wraps(tool)
+        def held(*args, **more):
+            name = more.get("recording") or more.get("source") or (args[0] if args else "")
+            with recordings.hold(str(name)):
+                return tool(*args, **more)
+        return held
 
     def find(path: str) -> Path:
         return find_file(path, roots)
@@ -896,6 +1027,7 @@ def build_server(folders: list[str] | None = None, allow_screen: bool = False,
         return "\n".join([text] + [f"Note: {w}" for w in session.warnings])
 
     @server.tool(annotations=READS, structured_output=False)
+    @steady
     def watch_recording(
         recording: Annotated[str, Field(description="Name from open_recording or record_tab")],
         start_seconds: Seconds = 0,
@@ -937,7 +1069,7 @@ def build_server(folders: list[str] | None = None, allow_screen: bool = False,
         answer.append(f"That is everything up to {clock(last)}.")
         return answer
 
-    digests: dict[str, tuple[Digest, list, list[float]]] = {}
+    digests: dict[tuple[str, int], tuple[Digest, list, list[float]]] = {}
     digest_lock = threading.Lock()
 
     def digest_of(recording: str) -> tuple[Path, Session, Digest, list, list[float]]:
@@ -946,15 +1078,17 @@ def build_server(folders: list[str] | None = None, allow_screen: bool = False,
         session = Session.load(folder)
         if not (folder / "backup" / "index.db").exists():
             raise ToolError("The searchable backup is turned off in this server's settings.")
+        key = recording, session.frames_examined if not session.complete else -1
         with digest_lock:                      # several parts are often asked for at once
-            if recording not in digests:
+            if key not in digests:
                 if len(digests) > 3:
                     digests.clear()
                 _, lines, looks = read_backup(folder)
-                digests[recording] = digest(folder, session.duration), lines, looks
-        return folder, session, *digests[recording]
+                digests[key] = digest(folder, session.duration), lines, looks
+            return folder, session, *digests[key]
 
     @server.tool(annotations=READS, structured_output=False, meta={"anthropic/maxResultSizeChars": 500_000})
+    @steady
     def whole_recording(
         recording: Annotated[str, Field(description="Name from open_recording or record_tab")],
         part: Annotated[HowMany, Field(ge=0, description="Leave out to get all of it in one answer. Only if your "
@@ -980,6 +1114,11 @@ def build_server(folders: list[str] | None = None, allow_screen: bool = False,
                "marks from above, to see what something looked like there. Up to about ten things fit. Then "
                "answer. Every call rereads all of the above, so do not look again just to be surer. Each new message "
                "of the user may need a new look: never answer that you could not see something without looking.")
+        if not session.complete:
+            end += ("\n" + recordings.progress(recording) + "So words that were on screen are still missing above. You "
+                    "do not have to wait and need not read this again: look_closer looks at any moment right away. If "
+                    "an answer depends on something that was only on screen and you did not find it, say that not "
+                    "every moment has been looked at yet.")
         pieces = whole.parts()
         if part == 0 and len(whole.text) <= WHOLE_LETTERS:
             answer: Answer = [head + whole.text + end]
@@ -1082,6 +1221,7 @@ def build_server(folders: list[str] | None = None, allow_screen: bool = False,
         return answer
 
     @server.tool(annotations=READS, structured_output=False)
+    @steady
     def search_recording(recording: Annotated[str, Field(description="Name from open_recording or record_tab")],
                          words: Annotated[str, Field(description="Words to look for. Look for several things at once "
                                                          "by putting | between them")]) -> str:
@@ -1163,8 +1303,8 @@ def build_server(folders: list[str] | None = None, allow_screen: bool = False,
                 description="Instead of watching live: moments of the page's video to look at, in seconds. "
                             "The video is moved to each one and put back afterwards")] = None,
             whole_video: Annotated[bool, Field(
-                description="Look at the page's video from start to end instead. An hour takes about six "
-                            "minutes, and no tokens. Then use whole_recording. If the site can show a "
+                description="Look at the page's video from start to end instead. Costs no tokens. "
+                            "It takes a while, but you can go on with whole_recording right away. If the site can show a "
                             "transcript, open it on the page first, so that speech is included")] = False,
         ) -> str:
             """Follow a tab on your behalf and keep only what changed. No picture is sent to you while it
@@ -1195,6 +1335,16 @@ def build_server(folders: list[str] | None = None, allow_screen: bool = False,
             name = recordings.record(found.title, lambda folder, job: record_looks(
                 folder, job, config, found, browser_port, seconds, every, video_times, whole_video))
             job = recordings.jobs[name]
+            if whole_video:
+                job["usable"].wait(WAIT_SECONDS)
+                if job["usable"].is_set() and not job["done"].wait(20 if job.get("planned", SHORT_VIDEO + 1) <= SHORT_VIDEO else 1):
+                    early = Session.load(recordings.load(name))
+                    if any("No speech" in w for w in early.warnings):       # then the pictures are all there is
+                        job["done"].wait(WAIT_SECONDS - 5)
+                    if not job["done"].is_set():
+                        return "\n".join([f"Recording name: {name}\n{recordings.progress(name)}You need not wait: go "
+                                          "on with whole_recording now. Moments you ask for are looked at first."]
+                                         + [f"Note: {w}" for w in early.warnings])
             if not job["done"].wait(WAIT_SECONDS):
                 planned = f" of {job['planned']}" if "planned" in job else ""
                 return (f"Recording name: {name}\nStill recording: {job.get('looks', 0)}{planned} looks so "
@@ -1262,6 +1412,7 @@ def build_server(folders: list[str] | None = None, allow_screen: bool = False,
 
     # ---- zoom, for everything --------------------------------------------
     @server.tool(annotations=READS, structured_output=False)
+    @steady
     def zoom(
         source: Annotated[str, Field(description="A screenshot file, a recording name, \"screen\" for your "
                                                  "last look_at_screen, or \"tab\" for your last look_at_tab")],
@@ -1293,6 +1444,10 @@ def build_server(folders: list[str] | None = None, allow_screen: bool = False,
                      for t, image in zip(times, video_frames(video, times))]
             return [f"Close-up of {video.name} at {', '.join(name for name, _ in areas)}, {where}:",
                     to_picture(side_by_side(areas) if len(areas) > 1 else areas[0][1]), TOGETHER]
+        recordings.load(source)
+        recordings.fetch(source, list(seconds) if isinstance(seconds, list) else [seconds])
+        if (job := recordings.jobs.get(source)) and "use" in job and not job["done"].is_set() and not job["looked"]:
+            raise ToolError(recordings.progress(source) + "Ask for this close-up again in a little while.")
         assistant = Assistant(recordings.load(source), None)
         try:
             if not assistant.backup or not assistant.session.config.use_zoom:
@@ -1384,7 +1539,23 @@ def build_server(folders: list[str] | None = None, allow_screen: bool = False,
             answer.append(f"No room left in this answer for {', '.join(clock(t) for t in times[MOST_TILES:])}.")
         return answer + ([TOGETHER] if see else [])
 
+    def moments_needed(folder: Path, find: list[str], see: list[float]) -> list[float]:
+        """What look_closer has to look at in a recording that is still being made: first the marks themselves,
+        then where the words were said, then what is around the marks."""
+        said = []
+        backup = BackupStore(folder / "backup")
+        try:
+            for words in find[:2 * MOST_MOMENTS_CLOSER]:
+                said += [r["t"] for r in backup.search(words, 4 * FOUND_EACH) if r["kind"] == "speech"][:FOUND_EACH]
+        finally:
+            backup.close()
+        marks = see[:MOST_MOMENTS_CLOSER]
+        around = [t + away for away in range(-BEFORE, AFTER + 1, WHOLE_EVERY) if away for t in marks]
+        first = [*marks, *said, *(t + 2 * WHOLE_EVERY for t in said)]
+        return first[:FETCH_LOOKS] + around[:max(0, FETCH_LOOKS - len(first))]
+
     @server.tool(annotations=READS, structured_output=False)
+    @steady
     def look_closer(
         recording: Annotated[str, Field(description="Name from open_recording or record_tab")],
         find: Annotated[list[str], BeforeValidator(to_words, json_schema_input_type=list[str]), Field(
@@ -1403,6 +1574,9 @@ def build_server(folders: list[str] | None = None, allow_screen: bool = False,
         if Path(recording).suffix.lower() in VIDEO_TYPES:
             return moments_of_file(find_file(recording, roots), find, see)
         folder, session, whole, lines, looks = digest_of(recording)
+        if not session.complete:
+            recordings.fetch(recording, moments_needed(folder, find, see))
+            folder, session, whole, lines, looks = digest_of(recording)
         answer: Answer = []
         tokens, covered, skipped, sharp, second = 0, -1.0, [], {}, []
         assistant = Assistant(folder, None)
@@ -1461,6 +1635,9 @@ def build_server(folders: list[str] | None = None, allow_screen: bool = False,
             assistant.close()
         if skipped:
             answer.append(f"No room left in this answer for {', '.join(skipped)}.")
+        if not session.complete:
+            answer.append(recordings.progress(recording) + "The moments above were looked at first. Words that were "
+                          "only on screen elsewhere may not have been found yet: say so if an answer depends on it.")
         return answer + ["The words above were read from the screen at full size, so small print that looks blurry in a "
                          "picture needs no zoom to confirm it: give those words as the answer. Now answer. Look again "
                          "only if an answer the user asked for is still missing and you know a better place to look: "

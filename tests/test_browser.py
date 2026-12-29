@@ -42,6 +42,7 @@ class PretendBrowser:
         self.pictures = [screen("741")]
         self.video = None                      # function(time) -> answer of the page script
         self.asked, self.restored, self.looked = [], [], []
+        self.pressed, self.skips, self.skip_button = [], 0, None
         self.silent = False
         self.length, self.page = 7200, ""
         self.server = socket.create_server(("127.0.0.1", 0))
@@ -102,12 +103,18 @@ class PretendBrowser:
         if asked["method"] == "Page.captureScreenshot":
             picture = self.pictures.pop(0) if len(self.pictures) > 1 else self.pictures[0]
             return {"data": as_text(picture)}
+        if asked["method"] == "Input.dispatchMouseEvent":
+            self.pressed.append((asked["params"]["type"], asked["params"]["x"], asked["params"]["y"]))
+            return {}
         if asked["method"] in ("Emulation.setFocusEmulationEnabled", "Page.startScreencast", "Page.stopScreencast"):
             return {}
         script = asked["params"]["expression"]
         if script == browser.VIDEO_STATE:
             return {"result": {"value": {"at": 12.5, "paused": False, "duration": self.length}
                                if self.video else None}}
+        if script == browser.ADVERT_SKIP:
+            self.skips += 1
+            return {"result": {"value": self.skip_button}}
         if "innerText" in script:
             return {"result": {"value": self.page}}
         if script.startswith(browser.VIDEO_RESTORE):
@@ -230,11 +237,19 @@ def test_hidden_tabs_are_woken_without_popping_up(folder, pretend):
     assert "Page.bringToFront" not in pretend.asked
 
 
-def test_adverts_are_waited_for_not_skipped(folder, pretend):
+def test_adverts_without_a_skip_button_are_waited_for(folder, pretend):
     answers = iter([{"problem": "advert"}, {"problem": "advert"}])
     pretend.video = lambda t: next(answers, None) or video_answer(t)
     (failed, parts), = run(folder, ("record_tab", {"video_times": [5]}), **options(pretend))
+    assert not failed and "1 looks" in parts[0] and pretend.skips == 2 and not pretend.pressed
+
+
+def test_an_advert_is_skipped_when_the_site_offers_it(folder, pretend):
+    pretend.skip_button = {"x": 700, "y": 400}
+    pretend.video = lambda t: video_answer(t) if pretend.pressed else {"problem": "advert"}
+    (failed, parts), = run(folder, ("record_tab", {"video_times": [5]}), **options(pretend))
     assert not failed and "1 looks" in parts[0]
+    assert pretend.pressed == [(kind, 700, 400) for kind in ("mouseMoved", "mousePressed", "mouseReleased")]
 
 
 def test_the_ai_is_told_about_an_advert(folder, pretend, monkeypatch):
@@ -320,6 +335,9 @@ def test_the_video_gets_time_to_load_after_a_long_advert(monkeypatch):
             if clock[0] < 700:
                 return {**state, "advert": True, "duration": 700}
             return {**state, "advert": False, "duration": 0 if clock[0] < 705 else 9630}
+
+        def skip_advert(self):
+            return False
     assert mcp_server.video_length(Link(), {}) == 9630
     Link.video_state = lambda self: {**state, "advert": False, "duration": 0}
     with pytest.raises(browser.BrowserProblem, match="length of the video is unknown"):
@@ -329,7 +347,7 @@ def test_the_video_gets_time_to_load_after_a_long_advert(monkeypatch):
 def test_video_that_changes_quality_keeps_its_size(folder, pretend):
     pretend.video = video_answer
     run(folder, ("record_tab", {"video_times": [5, 60]}), **options(pretend))
-    assert [s.split(", ", 1)[1] for s in pretend.looked] == ["0, 0)", "1920, 1080)"]
+    assert [s.split(", ", 1)[1] for s in pretend.looked] == ["0, 0, false)", "1920, 1080, true)"]
 
 
 def test_an_endless_advert_gives_up(folder, pretend, monkeypatch):
@@ -566,4 +584,28 @@ def test_the_length_of_the_next_video_does_not_spoil_a_transcript():
     page = said + "\n1:04:19\nAnother video\n12:19\nYet another\n"
     found = browser.find_transcript(page, 291)
     assert len(found) == 30 and found[-1] == (203.0, "sentence 29")
-    assert browser.find_transcript(page) == []                                       # what happened before
+    assert browser.find_transcript(page) == found      # also while an advert hides the length
+
+
+def test_only_a_skip_button_that_can_be_pressed_is_pressed(real):
+    with browser.TabLink(browser.list_tabs(real)[0], real) as link:
+        link.wake()
+        assert not link.skip_advert()
+        link._run("""document.body.insertAdjacentHTML('beforeend', `<div class="ad-showing"><button id=buy
+            style="position:fixed;left:20px;top:500px">Buy</button><button id=skip class="ytp-skip-ad-button"
+            style="position:fixed;left:200px;top:500px;width:120px;height:40px;display:none">Skip</button></div>`);
+            window.got = []; onclick = e => got.push(e.target.id + e.isTrusted)""")
+        assert not link.skip_advert() and link._run("got.join()") == ""      # not offered yet
+        link._run("skip.style.display = 'block'")
+        assert link.skip_advert() and link._run("got.join()") == "skiptrue"
+        link._run("document.querySelector('.ad-showing').className = ''")     # the advert is over
+        assert not link.skip_advert()
+
+
+def test_words_can_be_read_before_the_length_is_known():
+    said = [(4.0 * n, f"line {n}") for n in range(40)]
+    page = "\n".join(f"{int(t) // 60}:{int(t) % 60:02}\n{words}" for t, words in said)
+    below = "\n12:33\nAnother video\n48:10\nA third video\n3:20\nA fourth"
+    assert browser.find_transcript(page + below) == said == browser.find_transcript(page + below, 170)
+    quiet = page + "\n6:00\nafter a long silence\n" + "\n".join(f"6:{n:02}\nmore {n}" for n in range(2, 40, 2))
+    assert len(browser.find_transcript(quiet)) == 60       # a pause in the middle is not the end

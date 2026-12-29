@@ -202,7 +202,7 @@ def test_change_beside_a_spinner_is_still_sent(tmp_path):
     pictures = [screen()] * 8 + [spinner(screen(), i) for i in range(48)]
     pictures += [beside(spinner(screen(), i)) for i in range(40)]
     session = play(tmp_path, pictures, use_patterns=True)
-    assert any(e.kind == "crop" and e.box[0] <= 1580 and e.box[0] + e.box[2] >= 1690
+    assert any(e.kind == "crop" and e.box[0] <= 1580 and e.box[0] + e.box[2] > 1678
                for e in session.events)
 
 

@@ -37,6 +37,7 @@ class Config:
     min_crop_width: int = 224         # small crops get some surroundings; this costs little
     min_crop_height: int = 112
     max_crops_per_step: int = 6
+    crop_style: str = "tight"         # only the words or lines that changed; "context" adds surroundings (see exact.py)
 
     # ---- Change detector -------------------------------------------------
     analysis_fps: float = 8.0         # how often frames are examined

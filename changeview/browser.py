@@ -40,7 +40,7 @@ NEWS = {"Runtime.exceptionThrown", "Runtime.consoleAPICalled", "Log.entryAdded"}
 
 # Moves the page's main video to a time and returns that frame. Adverts are left alone, and
 # protected video is refused.
-VIDEO_LOOK = """(async (time, width, height) => {
+VIDEO_LOOK = """(async (time, width, height, settled) => {
   const wait = ms => new Promise(done => setTimeout(done, ms));
   // By the clock, because browsers slow down the timers of hidden tabs
   const until = async ready => { for (const end = Date.now() + 10000; !ready() && Date.now() < end;) await wait(200); };
@@ -66,8 +66,9 @@ VIDEO_LOOK = """(async (time, width, height) => {
   await until(loaded);
   if (advert()) return {problem: 'advert'};
   if (!loaded()) return {problem: 'late'};
-  await wait(250);
-  if (!loaded()) return {problem: 'late'};      // it can start loading again in another quality
+  // It can start loading again in another quality. In a sharp video that has settled there is little to wait for
+  await wait(settled && v.videoWidth >= 1280 ? 30 : 250);
+  if (!loaded()) return {problem: 'late'};
   const canvas = document.createElement('canvas');
   canvas.width = width || Math.max(1280, Math.min(1920, v.videoWidth));
   canvas.height = height || Math.round(canvas.width * v.videoHeight / v.videoWidth);
@@ -84,6 +85,18 @@ VIDEO_STATE = """(() => {
   const v = [...document.querySelectorAll('video')].filter(size).sort((a, b) => size(b) - size(a))[0];
   return v ? {at: v.currentTime, paused: v.paused, duration: isFinite(v.duration) ? v.duration : 0,
               advert: !!document.querySelector('.ad-showing')} : null;
+})()"""
+
+# Where the site's own Skip button is, once it can be pressed
+ADVERT_SKIP = """(() => {
+  if (!document.querySelector('.ad-showing')) return null;
+  for (const b of document.querySelectorAll('.ytp-skip-ad-button, .ytp-ad-skip-button-modern, .ytp-ad-skip-button')) {
+    const r = b.getBoundingClientRect(), x = r.x + r.width / 2, y = r.y + r.height / 2;
+    if (b.disabled || r.width < 8 || r.height < 8 || !b.checkVisibility({opacityProperty: true, visibilityProperty: true})) continue;
+    const top = document.elementFromPoint(x, y);
+    if (top && (b === top || b.contains(top))) return {x, y};
+  }
+  return null;
 })()"""
 
 VIDEO_RESTORE = """((at, paused) => {
@@ -443,6 +456,16 @@ class TabLink:
     def video_state(self) -> dict | None:
         return self._run(VIDEO_STATE)
 
+    def skip_advert(self) -> bool:
+        """Press the site's own Skip button, if it shows one that can be pressed. Nothing else is ever pressed."""
+        place = self._run(ADVERT_SKIP)
+        if not isinstance(place, dict):
+            return False
+        for kind, more in (("mouseMoved", {}), ("mousePressed", {"button": "left", "buttons": 1, "clickCount": 1}),
+                           ("mouseReleased", {"button": "left", "clickCount": 1})):
+            self.call("Input.dispatchMouseEvent", type=kind, x=place["x"], y=place["y"], **more)
+        return True
+
     def restore_video(self, state: dict) -> None:
         self._run(f"{VIDEO_RESTORE}({json.dumps(state['at'])}, {json.dumps(bool(state['paused']))})")
 
@@ -451,7 +474,7 @@ class TabLink:
 
         Pass the (width, height) of an earlier look to get the same size, because sites change quality.
         """
-        found = self._run(f"{VIDEO_LOOK}({float(t)!r}, {int(size[0])}, {int(size[1])})", 45, whole=True) or {}
+        found = self._run(f"{VIDEO_LOOK}({float(t)!r}, {int(size[0])}, {int(size[1])}, {json.dumps(bool(size[0]))})", 45, whole=True) or {}
         problem = found.get("problem")
         if problem == "advert":
             raise AdvertPlaying("An advert is playing. Let it finish, then try again.")
@@ -512,6 +535,12 @@ def find_transcript(text: str, length: float | None = None) -> list[tuple[float,
             if not re.fullmatch(r"(\d+ (hours?|minutes?|seconds?)(, | and )?)+", line):
                 run[-1] = (run[-1][0], line)   # one line only, so the rest of the page stays out
     best = [(t, words) for t, words in max(best, run, key=len) if words]
+    if length is None and len(best) > 20:      # the lengths of the videos listed below can go on where the words end
+        steps = sorted(b[0] - a[0] for a, b in zip(best, best[1:]))
+        usual = max(60.0, 8 * steps[len(steps) // 2])
+        for place in range(len(best) - 1, max(len(best) - 9, 20) - 1, -1):
+            if best[place][0] - best[place - 1][0] > usual:
+                best = best[:place]
     best = [(t, tame(words)) for t, words in best]
     return best if len(best) >= 20 and best[-1][0] - best[0][0] < 40 * len(best) else []
 
