@@ -155,7 +155,7 @@ def test_one_unreadable_picture_does_not_lose_the_recording(tmp_path, monkeypatc
 @pytest.mark.skipif(not textreader.find_tesseract(), reason="Tesseract is not installed")
 def test_tesseract_without_english_counts_as_missing(tmp_path, monkeypatch):
     monkeypatch.setenv("TESSDATA_PREFIX", str(tmp_path))
-    code = "from changeview.textreader import TextReader; print(TextReader().available)"
+    code = "from changeview.textreader import TextReader; print(TextReader().tesseract)"
     done = subprocess.run([sys.executable, "-c", code], capture_output=True, text=True,
                           cwd=cli.__file__.rsplit("changeview", 1)[0])
     assert done.stdout.strip() == "False", done.stderr

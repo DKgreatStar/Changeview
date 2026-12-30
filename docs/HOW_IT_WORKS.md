@@ -160,8 +160,20 @@ cost hundreds of tokens and be less exact.
 if the screen can be rebuilt from it: at most 0.5% of the area may have the wrong color, and at most 2%
 of the text and icon edges may be missing.
 
+**Wait for the page, not for the clock.** After a click, `calm.py` watches what the page still has under way: requests, timers that have not run
+yet, animations and changes. As soon as nothing is left, the answer goes out. Pages that never come to rest get the same longest waiting time as before.
+
+**Two text readers.** Sharp pictures are read by the text reader that is part of Windows, which stays loaded and needs about a third of the time.
+Blurry ones go to Tesseract, which is better at them. `CHANGEVIEW_READER=tesseract` uses Tesseract for everything.
+
+**Sort once.** The text of a finished recording is sorted the first time it is needed and kept beside it, so later questions start at once.
+
+**Look for scrolling on a narrow copy.** The distance is guessed on a picture an eighth as wide and then checked at full size.
+
 ## Tried and left out
 
+- **Skipping parts of a video where nothing seems to change:** it saved 1 to 4% of the looks before words got lost.
+- **Playing a video at 16 times the speed instead of jumping through it:** no quicker, and with uneven gaps.
 - **One formula for the whole picture**, such as "everything moved left by 40": it failed on real animation,
   where the background, the characters and the camera all move differently. One formula per object works, see
   above.
@@ -188,7 +200,9 @@ of the text and icon edges may be missing.
 | `detector.py` | Change detector, scrolling, crops |
 | `compact.py` | Empty-space remover and its rebuild check |
 | `patterns.py` | Repeating motion |
-| `textreader.py` | On-screen text |
+| `textreader.py` | On-screen text, and which reader is used |
+| `winreader.py` | The text reader that is part of Windows |
+| `calm.py` | Notices when a page has nothing left to do |
 | `pipeline.py` | Runs a recording through everything |
 | `backup.py` | Original recording and search index |
 | `digest.py` | A whole long recording as text |

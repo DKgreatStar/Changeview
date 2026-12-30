@@ -214,7 +214,7 @@ def test_a_zoom_gives_the_words_read_there_or_says_where_they_are(folder, monkey
     (_, opened), = run(folder, ("open_recording", {"path": "steps"}))
     name = opened[0].split("\n")[0].split(": ")[1]
     read = [Line(0.0, "small note", 600, 400, 20, ["small", "note"], 100)]          # at its place in the original
-    monkeypatch.setattr(mcp_server, "read_backup", lambda path: ([], read, [0.0]))
+    monkeypatch.setattr(mcp_server, "sorted_backup", lambda path, finished: ([], read, [0.0], read))
     scale = mcp_server.Session.load(folder.parent / "sessions" / name).scale
     on, off = run(folder, ("zoom", {"source": name, "x": 640 / scale, "y": 400 / scale, "width": 60, "height": 30}),
                   ("zoom", {"source": name, "x": 0, "y": 0, "width": 60, "height": 30}))

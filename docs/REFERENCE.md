@@ -88,8 +88,8 @@ video in my YouTube tab, what is on screen at 25:30?"* The tab can stay behind o
 adverts, or skips them when the site offers that, leaves copy-protected video alone, and puts the video back where it was.
 
 **Whole videos:** *"Watch the whole video in my YouTube tab and explain it."* ChangeView goes through it by
-itself, one look every four seconds (every six for the longest videos). In tests, 21 minutes took 6 to 8 minutes and
-about 60 MB, and two hours took 15 to 20 minutes and about 250 MB. You can ask at once: on YouTube, ChangeView opens the transcript by itself, and the AI
+itself, one look every four seconds (every six for the longest videos). In a test with version 0.15, two hours took
+8 minutes. Recordings of that length take 250 to 400 MB. You can ask at once: on YouTube, ChangeView opens the transcript by itself, and the AI
 answers from the words until the pictures are there. On other sites, open the transcript panel first. If the drive
 gets nearly full, the recording ends early, keeps what it has and says so. The computer is kept awake meanwhile, but closing a laptop's lid can still
 put it to sleep. ChangeView then tries to reconnect and carry on. That is tested only with a simulated sleep.

@@ -114,7 +114,7 @@ def sheet_of(crops: list[np.ndarray]) -> np.ndarray:
 
 def words_of(reader, crop: np.ndarray) -> tuple[str, float]:
     """(one line of text, how sure the reader is). Nothing when there is more to see than text."""
-    if crop.shape[0] > 70 or not reader.available:
+    if crop.shape[0] > 70 or not reader.tesseract:
         return "", 0.0
     gray = cv2.cvtColor(crop, cv2.COLOR_BGR2GRAY)
     if np.median(gray) < 110:

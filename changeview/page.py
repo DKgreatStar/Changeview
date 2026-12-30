@@ -11,6 +11,7 @@ import json
 import os
 import time
 
+from . import calm
 from .browser import BrowserProblem, LinkLost, NoAnswer, same_site
 from .control import GIVE, OTHER_SITE, SECRET
 
@@ -194,7 +195,9 @@ def until_still(link, most: float, quiet: float = 0.4) -> bool:
     began = since = time.monotonic()
     last = ask_again(link, CALM, True)
     while time.monotonic() - began < most:
-        link.listen(0.1)
+        if last and " complete " in last and not last.endswith("true") and calm.sure(link) and ask_again(link, CALM, True) == last:
+            return True
+        link.listen(0.05 if getattr(link, "signs", None) else 0.1)
         now = ask_again(link, CALM, True)
         if now is None or now != last or " complete " not in now or now.endswith("true"):
             last, since = now, time.monotonic()

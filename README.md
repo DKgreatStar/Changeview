@@ -24,7 +24,7 @@ Same task, same AI model, same accuracy, lower price.
 | Reading real desktop apps (Explorer, Excel, Word, PowerPoint) | 88 of 88, both | $0.0165 | **$0.0119** | **28%** |
 
 **Finding bugs in web apps.** In two web apps with planted bugs, checking mode found **28 of 48** and screenshots 24, for **20% less** money and with 36% fewer
-tokens. It takes its time: about 6 minutes per app instead of 2 and a half.
+tokens. In that test it took about 6 minutes per app instead of 2 and a half. Version 0.15 has since cut the time its tools need to a third.
 
 **Long videos.** The usual cheap way is to send pictures at even intervals together with the subtitles. On five YouTube videos of 5 to 24 minutes, one question
 per chat cost **64% less** with video mode, with 17 of 18 answers right against 15. Questions about something only seen cost **77% less**. On two videos of over
@@ -106,8 +106,8 @@ Each mode is its own small server, so the AI only pays for the tools it needs.
 
 ## Good to know
 
-- Going through every moment of a long video still takes time: 1 to 6 minutes for 16 to 24 minutes of video, and about 20 minutes for two hours. You can
-  ask questions meanwhile.
+- Going through every picture of a two-hour YouTube video took 8 minutes with version 0.15. You can ask questions after about 5 seconds, from what is said,
+  while the pictures are still being read.
 - ChangeView is built to save money. Some jobs take longer than with screenshots, such as reading quick captions.
 - Web mode works with Chrome and Edge, and cannot read inside embedded frames such as some payment boxes.
 

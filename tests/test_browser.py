@@ -115,6 +115,9 @@ class PretendBrowser:
         if script == browser.ADVERT_SKIP:
             self.skips += 1
             return {"result": {"value": self.skip_button}}
+        if script == browser.ADVERT_GO:
+            self.advert_goes = True
+            return {"result": {"value": False}}
         if script == browser.SHOW_TRANSCRIPT:
             if self.not_yet:
                 self.not_yet -= 1

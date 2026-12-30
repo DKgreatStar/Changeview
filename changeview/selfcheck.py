@@ -132,7 +132,7 @@ def run(python: str | None = None, env: dict | None = None, apps: list | None = 
     say("  OK       A test picture and a test video were read")
     programs = easy_setup.found_programs()
     if not programs["tesseract"]:
-        say(f"  NOTE     Tesseract is missing, so small text and captions are not read. To add it: "
+        say(f"  NOTE     Tesseract is missing, so captions and blurry text are not read well. To add it: "
             f"{easy_setup.how_to_get('tesseract', sys.platform)}")
     if not programs["browser"]:
         say(f"  NOTE     No Chrome, Edge or Brave was found, so web pages will not work. To add one: "

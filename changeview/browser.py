@@ -100,6 +100,14 @@ SHOW_TRANSCRIPT = """(() => {
 })()"""
 
 # Where the site's own Skip button is, once it can be pressed
+# A look pauses the video, and that can hit an advert that is just starting. It would then never end
+ADVERT_GO = """(() => {
+  const v = document.querySelector('.ad-showing video');
+  if (!v || !v.paused) return false;
+  v.play().catch(() => 0);
+  return true;
+})()"""
+
 ADVERT_SKIP = """(() => {
   if (!document.querySelector('.ad-showing')) return null;
   for (const b of document.querySelectorAll('.ytp-skip-ad-button, .ytp-ad-skip-button-modern, .ytp-ad-skip-button')) {
@@ -217,6 +225,7 @@ class TabLink:
         self.box_notes: list[str] = []
         self.stream: list[tuple[float, str]] | None = None     # a picture for every change, when wanted
         self.watch = None                      # told of every event, by the checking mode
+        self.signs = None                      # knows whether the page is done, while steps are taken: see calm.py
         self.exact = False                     # time the stream's pictures by when they were drawn
         self.home = ""                         # the website the AI last saw here. Steps stop when the tab leaves it
         self.deadline = time.monotonic() + 10
@@ -378,6 +387,8 @@ class TabLink:
         method, given = reply.get("method"), reply.get("params") or {}
         if self.watch and method:
             self.watch(method, given)
+        if self.signs and method:
+            self.signs.heard(method, given)
         if method in NEWS and len(self.news) < 500:
             self.news.append(reply)
         elif method == "Page.javascriptDialogOpening" and self.boxes:
@@ -449,10 +460,13 @@ class TabLink:
     def start_stream(self) -> None:
         """Let the browser send a picture each time the page changes, so that nothing brief is missed."""
         self.call("Page.stopScreencast")
-        self.stream = []
+        self.stream, give_up = [], time.monotonic() + 3
         self.call("Page.startScreencast", format="jpeg", quality=80, maxWidth=1280, maxHeight=1280)
+        if self.signs:
+            while not self.stream and time.monotonic() < give_up:
+                self.listen(0.02)
+            return
         self.listen(0.2)                       # the first picture comes at once, but not on a busy computer
-        give_up = time.monotonic() + 3
         while not self.stream and time.monotonic() < give_up:       # without it, nothing brief can be recognised
             self.listen(0.1)
 
@@ -487,6 +501,7 @@ class TabLink:
         """Press the site's own Skip button, if it shows one that can be pressed."""
         place = self._run(ADVERT_SKIP)
         if not isinstance(place, dict):
+            self._run(ADVERT_GO)
             return False
         for kind, more in (("mouseMoved", {}), ("mousePressed", {"button": "left", "buttons": 1, "clickCount": 1}),
                            ("mouseReleased", {"button": "left", "clickCount": 1})):

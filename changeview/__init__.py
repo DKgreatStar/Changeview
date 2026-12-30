@@ -1,6 +1,6 @@
 """ChangeView: helps an AI model follow a video or screen while seeing far less of it."""
 
-__version__ = "0.14.0"
+__version__ = "0.15.0"
 
 import os
 

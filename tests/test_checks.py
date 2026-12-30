@@ -422,7 +422,7 @@ def test_the_plain_mode_runs_nothing_of_this(desk, monkeypatch):
     use(desk, True, LOOK, act(press("Loans")), checking=False)
     words = " ".join(script for _, script in asked)
     assert asked and "changeview hover" not in words and page.MARKED not in words and "changeview list" not in words
-    assert not {method for method, _ in asked} & {"CSS.enable", "DOM.enable", "Network.enable"}
+    assert not {method for method, _ in asked} & {"CSS.enable", "DOM.enable"}      # Network only tells when a page is done
 
 
 def test_a_long_card_is_not_judged_by_its_beginning(desk):

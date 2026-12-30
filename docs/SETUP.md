@@ -40,7 +40,7 @@ accounts in that window, and close it when you are done.
 
 The setup tells you if they are missing, and gives the line to type to get them.
 
-- **Tesseract** reads small text and captions (words written over a video).
+- **Tesseract** reads captions (words written over a video) and blurry text. Sharp text is read by Windows itself.
 - **ffmpeg** is only for recording your screen.
 
 ## If something goes wrong

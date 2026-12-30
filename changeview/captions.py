@@ -292,7 +292,7 @@ def shots_and_captions(video: Path, start: float, end: float, tier: str = "high"
                     columns, rows, tile = 8, 2, (180, round(180 * height / width))
                 else:
                     tile = (480, round(480 * height / width))
-            waiting.append(pool.submit(Look, t, image, tile, reader.available))
+            waiting.append(pool.submit(Look, t, image, tile, reader.tesseract))
             if len(waiting) >= 8:              # whole pictures are large, so only a few wait at a time
                 looks.append(waiting.pop(0).result())
             if on_progress:
@@ -305,7 +305,7 @@ def shots_and_captions(video: Path, start: float, end: float, tier: str = "high"
         return []
     shots = find_shots(looks)
     captions: list[Caption] = []
-    if reader.available:
+    if reader.tesseract:
         tries = [read_captions(looks, kind, height, width, reader) for kind in range(len(KINDS))]
         captions = max(tries, key=confident)
         if len(captions) < (looks[-1].t - looks[0].t) / 12:     # hardly any: they may move around the picture

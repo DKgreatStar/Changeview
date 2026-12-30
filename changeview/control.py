@@ -15,10 +15,12 @@ import cv2
 import numpy as np
 from pydantic import BaseModel, Field
 
+from . import calm
 from .browser import BrowserProblem, LinkLost, NoAnswer, TabLink, decode, tame
 from .motion import Camera, Move, moving_things, strongest
 
 SETTLE_SECONDS, LONGEST_SETTLE = 0.8, 4.0
+LATE_SECONDS = 2.0       # without any change, while the page itself says that something is still to come
 WATCH_MOVING, MOVING_LOOKS = 0.4, 6      # seconds, and the looks used from them, to measure movement
 KEYS = {"enter": ("Enter", 13, "\r"), "tab": ("Tab", 9, ""), "escape": ("Escape", 27, ""),
         "backspace": ("Backspace", 8, ""), "delete": ("Delete", 46, ""), "space": (" ", 32, " "),
@@ -294,13 +296,15 @@ class Hands:
             return Outcome(notes or ["waited"], final, [], [m.resized(size) for m in moves],
                            camera and Camera(camera.right * size, camera.down * size))
         done, seen, changed = time.monotonic(), None, time.monotonic()
-        while time.monotonic() - changed < SETTLE_SECONDS and time.monotonic() - done < LONGEST_SETTLE:
-            link.listen(0.1)
+        while time.monotonic() - changed < (LATE_SECONDS if calm.waits(link) else SETTLE_SECONDS) and time.monotonic() - done < LONGEST_SETTLE:
+            link.listen(0.05 if getattr(link, "signs", None) else 0.1)
             if link.stream:
                 now = decode(link.stream[-1][1])
                 if seen is not None and not nearly_same(now, seen):
                     changed = time.monotonic()
                 seen = now
+            if time.monotonic() - changed > 0.12 and calm.sure(link):
+                break
         final, stream = link.picture(), link.stream
         link.stream = None
         frames = [(t, decode(data)) for t, data in stream]

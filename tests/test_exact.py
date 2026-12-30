@@ -60,7 +60,7 @@ def test_letters_are_never_made_too_small(size):
 
 def test_a_text_reader_that_fails_leaves_the_picture():
     class Broken:
-        available = True
+        tesseract = True
 
         def read_block(self, image):
             raise RuntimeError

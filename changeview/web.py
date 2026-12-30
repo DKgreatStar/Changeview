@@ -22,7 +22,7 @@ from mcp.server.mcpserver import MCPServer
 from mcp.server.mcpserver.exceptions import ToolError
 from pydantic import BaseModel, BeforeValidator, Field
 
-from . import __version__, browser
+from . import __version__, browser, calm
 from .browser import BrowserProblem, LinkLost, NoAnswer
 from .config import Config
 from .fitting import fit, fits, passage, words_of
@@ -130,7 +130,7 @@ class WebHands(Hands):
                 notes.append(f"STOPPED to answer in time. The last {len(steps) - number} steps were not done yet; send them again")
                 break
             if step.do == "look":
-                link.listen(0.15)
+                link.listen(0.02 if link.signs else 0.15)
                 until_still(link, 4.0)
                 self.looks.append((len(notes), link.picture(), read_page(link, self.width, self.scale)))
                 continue
@@ -155,7 +155,7 @@ class WebHands(Hands):
                 else:
                     until_still(link, 10.0)
                 continue
-            link.listen(0.05)
+            link.listen(0.01 if link.signs else 0.05)
             if elsewhere := self.elsewhere():
                 notes.append(elsewhere)
                 break
@@ -194,7 +194,7 @@ class WebHands(Hands):
         if not wanted:
             return "STOPPED at find: give the words to look for as text", False
         while True:
-            link.listen(0.15)
+            link.listen(0.02 if link.signs else 0.15)
             until_still(link, 6.0)
             if elsewhere := self.elsewhere():
                 return elsewhere, False
@@ -735,6 +735,12 @@ def build_web_server(browser_port: int = browser.PORT, config: Config | None = N
         view, width = tab_view.view, before.shape[1]
 
         def work(link: browser.TabLink):
+            if moving:                         # it never stands still, so there is nothing to wait for
+                return steps_in(link)
+            with calm.watched(link):
+                return steps_in(link)
+
+        def steps_in(link: browser.TabLink):
             if notebook:
                 link.checking = True
                 hands = checks.CheckHands(link, width, scale, view.map, notebook)
@@ -818,7 +824,8 @@ def build_web_server(browser_port: int = browser.PORT, config: Config | None = N
 
             def work(link: browser.TabLink):
                 link.checking = True
-                return automatic_round(checks.CheckHands(link, before.shape[1], scale, tab_view.view.map, notebook))
+                with calm.watched(link):
+                    return automatic_round(checks.CheckHands(link, before.shape[1], scale, tab_view.view.map, notebook))
             lines, _ = perform(found, browser_port, reported, "cancel", work, tab_view)
             return "\n".join(lines)
 

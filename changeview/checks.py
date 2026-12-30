@@ -18,6 +18,7 @@ from urllib.parse import unquote, urlsplit
 import cv2
 import numpy as np
 
+from . import calm
 from .browser import BrowserProblem, LinkLost, NoAnswer
 from .control import CONTRAST, SECRET
 from .page import CONTROLS, DEEP, MARKED, ask_again, find, read_page, until_still
@@ -859,13 +860,14 @@ class CheckHands(WebHands):
             self.link.listen(0.1)
             if not self.waiting:
                 until_still(self.link, 2.0, 0.3)
-        while time.monotonic() - began < least:
+        while time.monotonic() - began < least and not calm.sure(self.link):
             self.link.listen(0.1)
 
     def calm_picture(self) -> np.ndarray:
         """The picture once it stands still: a picture that is only just loading or fading in is not the work of the next step."""
+        still = calm.sure(self.link)
         last = self.link.picture()
-        for _ in range(6):
+        for _ in range(0 if still else 6):
             self.link.listen(0.12)
             now = self.link.picture()
             if not really_differs(now, last).any():
@@ -890,7 +892,7 @@ class CheckHands(WebHands):
         ask = f"{HOVER}('at', {x!r}, {y!r})"
         was = ask_again(self.link, ask)
         self._mouse("mouseMoved", x, y)
-        self.link.listen(0.2)
+        self.link.listen(0.02 if calm.sure(self.link) else 0.2)
         self.shot = self.calm_picture()
         if was and was["t"] and was["ratio"] and was["ratio"] >= LEAST_CONTRAST:
             now = ask_again(self.link, ask)

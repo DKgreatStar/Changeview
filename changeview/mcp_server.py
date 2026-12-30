@@ -43,10 +43,10 @@ from .config import Config, private_folder
 from .control import Hands, Outcome, Step, check_page, page_problems, read_news
 from .frames import (IMAGE_TYPES, Frame, list_screenshots, look_times, open_grabber, read_image, timed_name,
                      write_image)
-from .digest import STEP, Digest, all_words, without_furniture, cost, digest, read_backup, short_clock, where_shown
+from .digest import STEP, Digest, all_words, without_furniture, cost, digest, short_clock, sorted_backup, where_shown
 from .overview import difference, feature, overview
 from .pipeline import Pipeline, Session, describe, process
-from .textreader import TextReader
+from .textreader import TextReader, windows_reader
 from .tokens import image_tokens, text_tokens
 
 INSTRUCTIONS = """ChangeView shows screens and screen recordings using far fewer tokens.
@@ -689,7 +689,10 @@ def record_looks(folder: Path, job: dict, config: Config, tab: browser.Tab, port
     session = pipeline.session
     session.source = tab.title or tab.address
     originals = folder / "backup" / "original"
+    words = windows_reader()
     try:
+        if words:
+            words.give_way(True)               # or the video itself loads more slowly
         with browser.TabLink(tab, port) as link:
             link.wake()
             before = link.video_state() if video_times or whole_video else None
@@ -851,6 +854,9 @@ def record_looks(folder: Path, job: dict, config: Config, tab: browser.Tab, port
     except BaseException:
         pipeline.abandon()
         raise
+    finally:
+        if words:
+            words.give_way(False)
 
 
 def in_turn(times: list[float], every: float, job: dict, missed: list[float]) -> Iterator[tuple[int, float]]:
@@ -1138,8 +1144,9 @@ def build_server(folders: list[str] | None = None, allow_screen: bool = False,
             if key not in digests:
                 if len(digests) > 3:
                     digests.clear()
-                _, lines, looks = read_backup(folder)
-                digests[key] = digest(folder, session.duration, lean["screen_room"] if lean and not full else None), lines, looks
+                backup = sorted_backup(folder, session.complete)
+                room = lean["screen_room"] if lean and not full else None
+                digests[key] = digest(folder, session.duration, room, backup), backup[1], backup[2]
             return folder, session, *digests[key]
 
     close_looks: dict[str, list[float]] = {}
@@ -1271,7 +1278,7 @@ def build_server(folders: list[str] | None = None, allow_screen: bool = False,
                 "mixed-up letters from the sentence around them. (?) marks a doubtful one.")
             if not any(p.text for p in parts):
                 answer.append("No burned-in captions could be read. If a picture shows some, they were missed: "
-                              "look closer there." if TextReader().available else
+                              "look closer there." if TextReader().tesseract else
                               "Captions could not be read, because Tesseract is not installed.")
         size = 0
         for n, part in enumerate(parts):

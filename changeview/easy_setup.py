@@ -223,12 +223,12 @@ def found_programs() -> dict[str, bool]:
     """Which of the optional programs are here. Only called when the packages are."""
     from .browser import find_browser
     from .textreader import TextReader
-    return {"tesseract": TextReader().available, "ffmpeg": bool(shutil.which("ffmpeg")),
+    return {"tesseract": TextReader().tesseract, "ffmpeg": bool(shutil.which("ffmpeg")),
             "browser": bool(find_browser())}
 
 
 NEEDS = {
-    "tesseract": ("Tesseract", "reads small text in pictures and videos",
+    "tesseract": ("Tesseract", "reads captions and blurry text in videos",
                   "Everything else works; searching for words and reading captions do not."),
     "ffmpeg": ("ffmpeg", "records your screen with 'changeview record'",
                "Opening and watching videos works without it."),

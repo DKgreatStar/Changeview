@@ -160,6 +160,9 @@ class ChangeDetector:
         x, y, w, h = area
         old = cv2.cvtColor(self.reference[y:y + h, x:x + w], cv2.COLOR_BGR2GRAY)
         new = cv2.cvtColor(image[y:y + h, x:x + w], cv2.COLOR_BGR2GRAY)
+        # Only rows matter for moving up or down, so guessing is done on narrow pictures. Every guess is tested on the real ones
+        narrow = max(8, w // 8), h
+        slim_old, slim_new = (cv2.resize(p, narrow, interpolation=cv2.INTER_AREA) if w >= 64 else p for p in (old, new))
         strip = max(32, h // 8)
         guesses = set()
         for part in range(9):
@@ -167,7 +170,7 @@ class ChangeDetector:
             piece = old[start:start + strip]
             if piece.shape[0] < strip or piece.std() < 6:
                 continue
-            scores = cv2.matchTemplate(new, piece, cv2.TM_CCOEFF_NORMED)[:, 0]
+            scores = cv2.matchTemplate(slim_new, slim_old[start:start + strip], cv2.TM_CCOEFF_NORMED)[:, 0]
             best = int(scores.argmax())
             if scores[best] > 0.92 and 0 < abs(start - best) < h * 0.9:
                 guesses.add(start - best)

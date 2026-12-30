@@ -7,9 +7,11 @@ words, were not shown just before, and say something the speech around them did 
 
 from __future__ import annotations
 
+import json
+import os
 import re
 import sqlite3
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from pathlib import Path
 
 from .backup import clock
@@ -25,6 +27,7 @@ WHOLE = 45_000                   # tokens up to which words on screen may fill t
 LEAST_MORE = 300                 # letters left out of one stretch before that is worth saying
 SHORT = 45                       # a shorter line is a heading, label, bullet or caption, not running text
 FURNITURE = 0.2                 # words read in more than this share of all looks belong to the program, not to the moment
+SORTED = 1                       # raise this when lines are chosen in another way, so that older files are not used
 PART_LETTERS = 44_000            # one part, for apps that put longer answers into a file
 
 
@@ -271,10 +274,43 @@ def without_furniture(lines: list[Line], looks: int) -> list[Line]:
     return [line for line in lines if len(seen["".join(line.words)]) <= max(FURNITURE * looks, 3)]
 
 
-def digest(folder: Path, duration: float, screen_room: int | None = None) -> Digest:
-    """screen_room: least tokens for words on screen, when they may not fill the text up to WHOLE."""
+Backup = tuple[list, list[Line], list[float], list[Line]]
+
+
+def sorted_backup(folder: Path, finished: bool = False) -> Backup:
+    """What read_backup gives, and of its lines the new ones.
+
+    Sorting hours of video takes seconds, so of a finished recording it is kept in a file beside the backup."""
+    source, kept = Path(folder) / "backup" / "index.db", Path(folder) / "backup" / "sorted.json"
+    now = source.stat()
+    stamp = [SORTED, now.st_size, now.st_mtime_ns]
+    if finished:
+        try:
+            had = json.loads(kept.read_text(encoding="utf-8"))
+            if had["stamp"] == stamp:
+                lines = [Line(*line) for line in had["lines"]]
+                return [tuple(said) for said in had["speech"]], lines, had["looks"], [lines[i] for i in had["new"]]
+        except (OSError, ValueError, KeyError, TypeError, IndexError):
+            pass                               # not there yet, or not usable: sorted again below
     speech, lines, looks = read_backup(folder)
-    lines = new_lines(lines)
+    new = new_lines(lines)
+    if finished:
+        places = {id(line): i for i, line in enumerate(lines)}
+        rows = [(l.t, l.text, l.x, l.y, l.height, l.words, l.width) for l in lines]
+        writing = kept.with_name(f"sorted-{os.getpid()}.tmp")
+        try:
+            writing.write_text(json.dumps({"stamp": stamp, "speech": speech, "lines": rows, "looks": looks,
+                                           "new": [places[id(line)] for line in new]}), encoding="utf-8")
+            writing.replace(kept)
+        except OSError:                        # a full or locked drive only costs the time next time
+            writing.unlink(missing_ok=True)
+    return speech, lines, looks, new
+
+
+def digest(folder: Path, duration: float, screen_room: int | None = None, backup: Backup | None = None) -> Digest:
+    """screen_room: least tokens for words on screen, when they may not fill the text up to WHOLE."""
+    speech, _, looks, new = backup or sorted_backup(folder)
+    lines = [replace(line) for line in new]    # copies, because each is given its worth below
     weigh(lines, speech)
     said = sum(cost(text) for _, text in speech)
     room = WHOLE - (1 + SCREEN_SHARE) * said if screen_room is None else screen_room

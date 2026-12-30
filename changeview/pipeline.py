@@ -165,7 +165,7 @@ class Pipeline:
         self.can_read = self.reader.available and self.config.use_text_reader
         if self.config.use_text_reader and not self.reader.available:
             self.session.warnings.append(
-                "Text reader is off because Tesseract or its English language data was not found, so "
+                "Text reader is off because neither the one in Windows nor Tesseract with its English language data was found, so "
                 "small text is not read and text search in the backup will not work.")
         self.pool = ThreadPoolExecutor()
         self.first = ThreadPoolExecutor(1)       # for looks someone is waiting for

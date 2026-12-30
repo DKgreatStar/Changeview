@@ -2,6 +2,24 @@
 
 Every task ChangeView was measured on, with the method and the full numbers. [Back to the README](../README.md)
 
+## Speed of version 0.15
+
+Versions 0.14 and 0.15 took turns on the same laptop (four cores, 16 GB) on 30 December 2026. The steps of earlier AI runs were replayed without an AI, so
+these are the times of ChangeView's tools, not of a whole chat.
+
+| Job | 0.14 | 0.15 | Less time | Rounds each |
+|---|---|---|---|---|
+| Bug finding, two web apps | 377 s | **127 s** | 66% | 1 |
+| Long form | 13.6 s | **3.6 s** | 74% | 1 |
+| Eight lookups on real websites | 46 s | **27 s** | 42% | 1 |
+| Two-hour YouTube video, per picture | 0.54 s | **0.35 s** | 35% | 3 |
+| 100 seconds of a filmed talk in 1080p | 66 s | **51 s** | 23% | 2 |
+| Sorting the text of a finished two-hour video, first question | 10.9 s | **1.9 s** | 83% | 1 |
+
+- The whole two-hour video (QGIS course, 1,500 pictures) was finished after 8 minutes and 19 seconds. What is said could be asked about after 5 seconds.
+- The answers stayed the same, apart from links that rotate on one website, one picture position, and which brief flashes were caught.
+- Text on test pages with 3,722 known words: 3,631 right and 63 wrong with sharp letters, against 3,628 and 53 with Tesseract alone. Blurry letters: no difference.
+
 ## Early tests
 
 One run each unless stated, with Claude Haiku 5.5. "All tokens" counts everything the AI processed, including its thinking and
