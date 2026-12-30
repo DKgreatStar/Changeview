@@ -188,7 +188,7 @@ the steps of the drawing and answered questions about things that are only visib
 ChangeView was clearly better at details, but plain pictures described the order of the work better, and for less money. In one video ChangeView
 left out whole stages. The pictures came without subtitles, and pictures with subtitles were not tested.
 
-**One question about a video** (trial for 0.13, 29 December 2026, Claude Haiku 5.5). 18 chats with one question each, about five videos of 5 to 24 minutes. Six
+**One question about a video** (video mode 0.13, 29 December 2026, Claude Haiku 5.5). 18 chats with one question each, about five videos of 5 to 24 minutes. Six
 questions were about something only seen, twelve about something said:
 
 | | Right of 18 | Price, 18 chats | The 6 questions about something seen |
@@ -197,7 +197,7 @@ questions were about something only seen, twelve about something said:
 | 48 even pictures and the subtitles | 15 | $0.0694 | $0.0458 |
 
 - With a picture every 8 seconds instead of 48, three videos cost $0.41 for the task below. Video mode 0.12 did them for $0.037.
-- Asked for a whole description and 10 answers at once, the trial version is about 18% cheaper than 0.12, with the same points (81.0 and 81.1 of 101, two rounds).
+- Asked for a whole description and 10 answers at once, 0.13 is about 18% cheaper than 0.12, with the same points (81.0 and 81.1 of 101, two rounds).
   Much of that price is the AI's own writing, which no tool can make smaller.
 
 **Video mode, version 0.12** (29 December 2026). Five YouTube videos of 5 to 24 minutes: the three below, and two that had never been used, an Excel lesson

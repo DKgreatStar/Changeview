@@ -22,9 +22,9 @@ Same task, same AI model, same accuracy, lower price.
 | Reading captions in short videos | 61 of 62, both | $0.0280 | **$0.0143** | **49%** |
 | Looking things up on real websites | 6 of 6, both | $0.0217 | **$0.0118** | **46%** |
 
-**Long videos.** The usual cheap way is to send pictures at even intervals together with the subtitles. On five YouTube videos of 5 to 24 minutes,
-video mode cost **26% less** than that and got **more right**: 38.5 of 50 questions about what was on screen, against 25. For videos of 80 minutes and
-more, a chat of 24 questions cost $0.02 to $0.06 instead of $0.14 to $0.16, with accuracy within about a point.
+**Long videos.** The usual cheap way is to send pictures at even intervals together with the subtitles. On five YouTube videos of 5 to 24 minutes, one question
+per chat cost **64% less** with video mode, with 17 of 18 answers right against 15. Questions about something only seen cost **77% less**. For videos of 80 minutes
+and more, a chat of 24 questions cost $0.02 to $0.06 instead of $0.14 to $0.16, with accuracy within about a point.
 
 <sub>Price of the whole job with Claude Haiku 5.5, one run per task for websites and captions, one to three runs per long video. ChangeView is
 strongest on forms, lookups and long recordings. [All benchmarks](docs/TESTS.md) covers the method and every task tested, including the ones where

@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "changeview"
-version = "0.12.0"
+version = "0.13.0"
 description = "Lets AI models follow screens and screen recordings by sending only what changed. Includes an MCP server."
 readme = "README.md"
 license = "Apache-2.0"
