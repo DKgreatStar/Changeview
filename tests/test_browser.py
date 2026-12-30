@@ -505,6 +505,50 @@ def test_a_nearly_full_drive_is_left_alone(folder, pretend, monkeypatch):
     assert failed and "less than 1 GB free" in parts[0]
 
 
+def finished(folder, seconds=40):
+    """The recording once it has ended: the tool answers long before that."""
+    until = time.monotonic() + seconds
+    while time.monotonic() < until:
+        done = [p for p in (folder.parent / "sessions").glob("*/session.json") if not p.parent.name.startswith(".")]
+        if done:
+            return json.loads(done[0].read_text(encoding="utf-8")), len(list(done[0].parent.glob("backup/original/look-*")))
+        time.sleep(0.2)
+    raise AssertionError("the recording did not end")
+
+
+def test_a_silent_minute_does_not_end_a_whole_video(folder, pretend, monkeypatch):
+    real, silent = mcp_server.browser.TabLink.video_look, iter(range(5))
+
+    def busy(link, t, size):
+        if t > 60 and next(silent, None) is not None:
+            raise mcp_server.browser.NoAnswer("The tab did not answer in time.")
+        return real(link, t, size)
+
+    monkeypatch.setattr(mcp_server.browser.TabLink, "video_look", busy)
+    monkeypatch.setattr(mcp_server, "RESTS", (0.1, 0.1))
+    pretend.video, pretend.length, pretend.page = video_answer, 240, TRANSCRIPT
+    run(folder, ("record_tab", {"whole_video": True, "every": 20}), **options(pretend))
+    session, _ = finished(folder)
+    assert next(silent, None) is None and session["frames_examined"] == 12, session
+    assert not [w for w in session["warnings"] if "Stopped" in w or "Not captured" in w], session["warnings"]
+
+
+def test_a_whole_video_that_never_answers_again_ends(folder, pretend, monkeypatch):
+    real = mcp_server.browser.TabLink.video_look
+
+    def gone(link, t, size):
+        if t > 60:
+            raise mcp_server.browser.NoAnswer("The tab did not answer in time.")
+        return real(link, t, size)
+
+    monkeypatch.setattr(mcp_server.browser.TabLink, "video_look", gone)
+    monkeypatch.setattr(mcp_server, "RESTS", (0.1, 0.1))
+    pretend.video, pretend.length, pretend.page = video_answer, 240, TRANSCRIPT
+    run(folder, ("record_tab", {"whole_video": True, "every": 20}), **options(pretend))
+    session, _ = finished(folder)
+    assert [w for w in session["warnings"] if "Stopped early" in w and "moments were seen" in w], session["warnings"]
+
+
 def test_a_live_stream_has_no_whole(folder, pretend, monkeypatch):
     monkeypatch.setattr(mcp_server, "ADVERT_SECONDS", 1)
     pretend.video, pretend.length = video_answer, 0

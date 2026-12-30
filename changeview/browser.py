@@ -216,6 +216,7 @@ class TabLink:
         self.boxes: str | None = None      # how to answer the page's pop-up boxes. None: leave them alone
         self.box_notes: list[str] = []
         self.stream: list[tuple[float, str]] | None = None     # a picture for every change, when wanted
+        self.watch = None                      # told of every event, by the checking mode
         self.exact = False                     # time the stream's pictures by when they were drawn
         self.home = ""                         # the website the AI last saw here. Steps stop when the tab leaves it
         self.deadline = time.monotonic() + 10
@@ -375,6 +376,8 @@ class TabLink:
         if not isinstance(reply, dict):
             return {}
         method, given = reply.get("method"), reply.get("params") or {}
+        if self.watch and method:
+            self.watch(method, given)
         if method in NEWS and len(self.news) < 500:
             self.news.append(reply)
         elif method == "Page.javascriptDialogOpening" and self.boxes:

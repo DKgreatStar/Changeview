@@ -66,6 +66,7 @@ GIVE = r"""const give = (e, value) => {
     const like = {date: '2026-12-31', time: '14:30', 'datetime-local': '2026-12-31T14:30', month: '2026-12', week: '2026-W52', range: 'a number', color: '#1a73e8'}[type];
     const list = e.tagName.toUpperCase() === 'SELECT'; if (!list && !(e.tagName.toUpperCase() === 'INPUT' && like)) return null;
     if (e.disabled || e.readOnly) return {problem: 'cannot be changed'};
+    e.focus({preventScroll: true});          // as for a person: the next key goes to this field, not to the one before
     if (list) { const o = [...e.options].filter(p => !p.disabled), same = o.filter(p => tidy(p.text) === wanted), begins = o.filter(p => tidy(p.text).startsWith(wanted)), one = same[0] || (wanted && begins.length === 1 ? begins[0] : null);
       if (!one) return {problem: `has no choice "${value}". It has: ` + o.slice(0, 15).map(p => p.text.trim()).join(', ') + (o.length > 15 ? ` and ${o.length - 15} more` : '')};
       if (!e.multiple) e.value = one.value; one.selected = true; tell(); return {done: true, now: one.text.trim()}; }
@@ -82,6 +83,19 @@ OPEN_LIST = """((x, y) => { const e = document.elementFromPoint(x, y), s = e && 
   if (!s || s.multiple || s.size > 1 || s.disabled) return null;
   s.focus(); return [...s.options].slice(0, 15).map(o => o.text.trim()).join(', ') + (s.options.length > 15 ? `, and ${s.options.length - 15} more` : ''); })"""
 
+# Enter or space would open that list out of sight, and the next enter would then pick whatever is marked in it
+LIST_HAS_CURSOR = """(() => { let e = document.activeElement; while (e && e.shadowRoot && e.shadowRoot.activeElement) e = e.shadowRoot.activeElement;
+  return !!e && e.tagName.toUpperCase() === 'SELECT' && !e.multiple && e.size < 2; })()"""
+
+# How light a color is, and which one is behind a text. The checking mode of the web mode measures with it too
+CONTRAST = """  const parts = c => { const m = c.match(/[\\d.]+/g); return m && c.startsWith('rgb') ? m.map(Number) : null; };
+  const light = ([r, g, b]) => { const f = v => (v /= 255) <= 0.04045 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4;
+    return 0.2126 * f(r) + 0.7152 * f(g) + 0.0722 * f(b); };
+  const behind = e => { for (let n = e; n; n = n.parentElement) { const s = getComputedStyle(n);
+      if (s.backgroundImage !== 'none') return null; const c = parts(s.backgroundColor);
+      if (!c) return null; if (c.length < 4 || c[3] === 1) return c; if (c[3] > 0) return null; } return [255, 255, 255]; };
+"""
+
 # Things a person would trip over that can be measured, so no AI has to look for them
 CHECK = """(() => {
   const found = [], seen = new Set(), W = innerWidth, H = innerHeight;
@@ -94,13 +108,7 @@ CHECK = """(() => {
   };
   const shown = e => { const r = e.getBoundingClientRect(), s = getComputedStyle(e);
     return r.width > 1 && r.height > 1 && s.visibility === 'visible' && s.opacity > 0.05; };
-  const parts = c => { const m = c.match(/[\\d.]+/g); return m && c.startsWith('rgb') ? m.map(Number) : null; };
-  const light = ([r, g, b]) => { const f = v => (v /= 255) <= 0.04045 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4;
-    return 0.2126 * f(r) + 0.7152 * f(g) + 0.0722 * f(b); };
-  const behind = e => { for (let n = e; n; n = n.parentElement) { const s = getComputedStyle(n);
-      if (s.backgroundImage !== 'none') return null; const c = parts(s.backgroundColor);
-      if (!c) return null; if (c.length < 4 || c[3] === 1) return c; if (c[3] > 0) return null; } return [255, 255, 255]; };
-  for (const e of [...document.querySelectorAll('body *')].slice(0, 8000)) {
+CONTRAST  for (const e of [...document.querySelectorAll('body *')].slice(0, 8000)) {
     if (!shown(e)) continue;
     const s = getComputedStyle(e);
     const own = [...e.childNodes].some(n => n.nodeType === 3 && n.textContent.trim().length > 1);
@@ -132,7 +140,7 @@ CHECK = """(() => {
   }
   const wide = document.documentElement.scrollWidth - document.documentElement.clientWidth;
   return {found: found.slice(0, 60), more: Math.max(0, found.length - 60), wide: wide > 2 ? wide : 0, width: W, height: H};
-})()"""
+})()""".replace("CONTRAST", CONTRAST)
 
 
 @dataclass
@@ -228,6 +236,8 @@ class Hands:
             self._write(step.text)
             return f"typed {len(step.text)} characters"
         if step.do == "key":
+            if step.text.lower().split("+")[-1].strip() in ("enter", "return", "space", " ") and self.link._run(LIST_HAS_CURSOR):
+                return f"{step.text} was not pressed: the cursor is on a list, which keeps what was chosen"
             self._key(step.text)
             return f"pressed {step.text}"
         self._mouse("mouseWheel", x or 10, y or 10, deltaX=0, deltaY=step.amount * f)

@@ -8,6 +8,7 @@ number, and a position in it can be turned into the exact place on the real scre
 from __future__ import annotations
 
 import threading
+import time
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Annotated, Callable
@@ -18,14 +19,17 @@ from mcp.server.mcpserver import Image, MCPServer
 from mcp.server.mcpserver.exceptions import ToolError
 from pydantic import Field
 
-from . import __version__, mcp_server
+from . import __version__, apps, mcp_server, uia
 from .config import Config
 from .detector import ChangeDetector, cover_words
 from .mcp_server import MAX_ANSWER_BYTES, READS, Answer, allowed_folders, cut, find_file, open_picture_file, size_of, to_picture
 from .tight import NOTES, Shown, taken, tight
 from .tokens import image_tokens
 
-INSTRUCTIONS = """ChangeView shows desktop apps and screenshots sharply, using few tokens.
+INSTRUCTIONS = """ChangeView shows desktop apps and screenshots, using few tokens.
+- read_app gives an app's window as text, with real screen positions (@x,y) to click. Use it first: it is exact and the cheapest.
+  Later calls give only what changed. A part that holds no text, such as a slide, comes along as a picture. For how something looks, such
+  as a chart, a photo or a colour, name it in see.
 - look_at_screen shows the live screen: first all of it, then only what changed. Call it freely after each step.
 - view_screenshot shows a screenshot file.
 - Every picture has a number. Positions are pixels of that picture, from its top left.
@@ -140,6 +144,91 @@ def build_desktop_server(folders: list[str] | None = None, config: Config | None
     config = config or Config()
     roots, view = allowed_folders(folders), DesktopView(config)
     server = MCPServer("changeview-desktop", instructions=INSTRUCTIONS, version=__version__, log_level="WARNING")
+
+    read: dict[int, list[apps.Piece]] = {}
+
+    @server.tool(annotations=READS, structured_output=False)
+    def read_app(
+        window: Annotated[str, Field(description="Words from the window's title. Leave empty for a list of the open windows")] = "",
+        find: Annotated[list[str] | None, Field(description="Only the parts with these words, for example names of buttons")] = None,
+        see: Annotated[str, Field(description="Name of one thing in the window to get as a picture, or window for all of it")] = "",
+        start_over: Annotated[bool, Field(description="Get everything again, not only what changed")] = False,
+    ) -> Answer:
+        """Read a desktop app's window as text: what it shows, its controls and where to click them (@x,y on the real screen)."""
+        opened = uia.windows()
+        fitting = [(h, t) for h, t in opened if window.strip() and window.lower().strip() in apps.clean(t).lower()]
+        if not fitting:
+            return [("No open window has that title. " if window.strip() else "") + "Open windows: " + "; ".join(apps.clean(t, 80) for _, t in opened[:25])]
+        handle, title = fitting[0]
+        with view.lock:
+            try:
+                if uia.minimised(handle):
+                    return [f'Window "{apps.clean(title, 80)}" is minimised, so it shows nothing. The person has to open it again.']
+                for wait in (0.3, 0.7, 1.0, 0):        # a window that has just opened fills in a moment
+                    tree = uia.read_window(handle)
+                    now = apps.read(tree)
+                    if len(now) >= 4:
+                        break
+                    time.sleep(wait)
+            except (uia.NoAutomation, OSError) as problem:
+                raise ToolError(f"{problem} Use look_at_screen instead.") from problem
+            before = read.get(handle)
+            read[handle] = now
+            head = f'Window "{apps.clean(title, 80)}"' + (f" (the front one of {len(fitting)} with that title)" if len(fitting) > 1 else "")
+            if see:
+                shown = [c for c in apps.below(tree) if apps.seen(c) and see.lower().strip() in apps.clean(c.name).lower()]
+                if not shown and see.lower().strip() != "window":
+                    return [f"{head} has nothing named {see!r} in view. Use see with window for all of it."]
+                return [head, *part_of(handle, max(shown, key=lambda c: c.box[2] * c.box[3]).box if shown else tree.box, False)]
+            if find:
+                return [f"{head}\n{apps.whole(now, find)}"]
+            again = before is not None and not start_over
+            area = apps.drawn(tree)
+            picture = part_of(handle, area, again) if area else []
+            if not again:
+                looks_different(handle)
+            new = apps.difference(before, now) if again else None
+            if new is None:
+                return [f"{head}\n{apps.whole(now)}", *picture]
+            if new or picture:
+                return [f"{head}: only this is new or moved, the rest is as before.\n{new}".strip(), *picture]
+            other = looks_different(handle)
+            return [f"{head}: nothing has changed since the last look." if not other else
+                    f"{head}: its text is the same as before, but it looks different around {other}. Get that with see, or see window."]
+
+    drawings: dict[int, np.ndarray] = {}
+    faces: dict[int, np.ndarray] = {}
+
+    def looks_different(handle: int) -> str:
+        """Where the window has changed since this was last asked, as places on the screen. Text alone would hide a new chart or colour."""
+        try:
+            face, (left, top) = uia.picture(handle)
+        except (uia.NoAutomation, OSError):
+            return ""
+        old, faces[handle] = faces.get(handle), face
+        if old is None or old.shape != face.shape:
+            return ""
+        return ", ".join(f"@{left + x + w // 2},{top + y + h // 2}" for x, y, w, h in view.finder.find_boxes(view.finder.changed_mask(face, old))[:3])
+
+    def part_of(handle: int, box: tuple[int, int, int, int], only_if_new: bool) -> Answer:
+        """One part of a window as a picture, with how to turn a place in it into one on the screen."""
+        try:
+            image, (left, top) = uia.picture(handle)
+        except (uia.NoAutomation, OSError) as problem:
+            return [f"{problem} Use look_at_screen for the part without text."]
+        x, y = max(box[0] - left, 0), max(box[1] - top, 0)
+        part = image[y:min(box[1] - top + box[3], image.shape[0]), x:min(box[0] - left + box[2], image.shape[1])]
+        if not part.size:
+            return []
+        old = drawings.get(handle)
+        if only_if_new and old is not None and old.shape == part.shape and not view.finder.find_boxes(view.finder.changed_mask(part, old)):
+            return []
+        drawings[handle] = part.copy()
+        size = min(1.0, (900 * 784 / (part.shape[0] * part.shape[1])) ** 0.5)
+        small = part if size == 1 else cv2.resize(part, None, fx=size, fy=size, interpolation=cv2.INTER_AREA)
+        times = "" if size == 1 else f" times {1 / size:.3f}"
+        return [f"This part has no text of its own. Place on the screen: x = {x + left} + x in the picture{times}, y = {y + top} + y{times}.",
+                to_picture(small, 90)]
 
     @server.tool(annotations=READS, structured_output=False)
     def look_at_screen(

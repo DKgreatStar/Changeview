@@ -60,7 +60,7 @@ def test_it_only_looks():
         async with Client(build_desktop_server(["."])) as client:
             return {t.name: (t.annotations.read_only_hint if hasattr(t.annotations, "read_only_hint") else t.annotations.readOnlyHint)
                     for t in (await client.list_tools()).tools}
-    assert asyncio.run(names()) == {"look_at_screen": True, "view_screenshot": True, "zoom": True, "screen_position": True}
+    assert asyncio.run(names()) == {"read_app": True, "look_at_screen": True, "view_screenshot": True, "zoom": True, "screen_position": True}
 
 
 def test_first_all_then_only_what_changed(desk):

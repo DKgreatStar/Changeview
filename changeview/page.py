@@ -36,6 +36,8 @@ DEEP = r"""const up = e => e.assignedSlot || e.parentElement || e.getRootNode().
     if (drawn(e) && !(choice && (own.right < 1 || own.left > innerWidth))) return e; if (e.labels && e.labels[0] && drawn(e.labels[0])) return e.labels[0];      // a site that draws its own box or dot hides the real one
     if (choice) for (let p = up(e), k = 0; p && k < 3; p = up(p), k++) if (drawn(p)) return p.getBoundingClientRect().height < 200 ? p : null; return null; };"""
 
+CONTROLS = 'a[href],button,input:not([type=hidden]),select,textarea,summary,[contenteditable=""],[contenteditable=true],[role=button],[role=link],[role=option],[role=tab],[role=checkbox],[role=radio],[role=switch],[role=combobox],[role=textbox],[role=menuitem],[onclick]'
+
 READ = r"""(() => {
   DEEP
   SECRET
@@ -58,7 +60,7 @@ READ = r"""(() => {
     const s = getComputedStyle(e); if (s.visibility !== 'visible' || +s.opacity < 0.05) return;
     const x = Math.min(W - 1, Math.max(0, b.left + b.width / 2)), y = Math.min(H - 1, Math.max(0, b.top + b.height / 2)), top = topAt(x, y);
     if (!off && top && !within(e, top) && !within(top, e) && !(e.labels && [...e.labels].some(l => within(l, top)))) return;
-    const w = wide || b; out.push({off, kind, name: name.slice(0, kind === 'row' ? 400 : 240), extra, x, y, still, box: [w.left, w.top, w.width ?? w.right - w.left, w.height ?? w.bottom - w.top]}); };
+    const w = wide || b; out.push({off, kind, name: name.length > 400 ? name.slice(0, 398) + ' \u2026' : name, extra, x, y, still, box: [w.left, w.top, w.width ?? w.right - w.left, w.height ?? w.bottom - w.top]}); };
   const labelled = l => { const c = l.cloneNode(true); for (const x of c.querySelectorAll('select,textarea')) x.remove(); return c.textContent.replace(/\s+/g, ' ').trim(); };
   const state = e => { const s = []; const t = e.type; if (e.isContentEditable) s.push(secretly(e) ? '= (hidden)' : '= "' + words(e).slice(0, 200) + '"');
     if (t === 'checkbox' || t === 'radio') s.push(e.checked ? 'checked' : 'not checked'); else if (e.tagName.toUpperCase() === 'SELECT') s.push('= ' + (e.selectedOptions[0]?.text ?? '')); else if ('value' in e && e.tagName.toUpperCase() !== 'BUTTON' && e.tagName.toUpperCase() !== 'LI' && t !== 'submit' && t !== 'button') s.push(secretly(e) ? (e.value ? '= (hidden)' : '= empty') : e.value ? '= "' + e.value.slice(0, 200) + '"' : '= empty');
@@ -137,6 +139,35 @@ FIND = r"""((name, near, value, which, number) => {
 })""".replace("DEEP", DEEP).replace("HINT", HINT).replace("GIVE", GIVE)
 
 
+# Only in the checking mode. Many apps have things to click that do not say so: no address, no role, often only an icon. They show a hand
+# under the pointer. Those get a mark, and are then listed and found like all other controls. Sliders are listed too
+MARKED = "[data-changeview-press]"
+MARK = "(() => {" + DEEP + r"""
+  const CONTROL = 'CONTROLS', MORE = '[role=slider],[role=spinbutton],[role=treeitem],[role=menuitemcheckbox],[role=menuitemradio]', name = 'data-changeview-press';
+  for (const e of every('body *').slice(0, 12000)) { const was = e.hasAttribute(name); let is = false;
+    if (!e.matches(CONTROL) && !/^(LABEL|OPTION|HTML|BODY|IFRAME)$/.test(e.tagName.toUpperCase()) && !(e instanceof SVGElement)) { const p = up(e);
+      is = e.matches(MORE) || getComputedStyle(e).cursor === 'pointer' && !(p && getComputedStyle(p).cursor === 'pointer') && !e.closest(CONTROL) && !e.closest('label') && !e.querySelector(CONTROL) && drawn(e); }
+    if (is !== was) is ? e.setAttribute(name, '') : e.removeAttribute(name); } })()""".replace("CONTROLS", CONTROLS)
+ASIDE = r"""const aside = (e, name) => { const role = e.getAttribute('role'), cls = c => typeof c.className === 'string' ? c.className : c.getAttribute('class') || '';
+    if (role === 'slider') return '= ' + (e.getAttribute('aria-valuenow') ?? '?') + ' (' + (e.getAttribute('aria-valuemin') ?? 0) + ' to ' + (e.getAttribute('aria-valuemax') ?? 100) + ')';
+    if (!/^unnamed \d+$/.test(name)) return ''; const icon = [e, ...e.querySelectorAll('*')].slice(0, 6).map(c => (cls(c).match(/(?:^|\s)(?:fa|bi|mdi|icon|glyphicon|lucide|ti|ri|ph)-(?!solid|regular|fw|lg|sm|xs|\dx)([a-z][a-z-]+)/) || [])[1] || (c.getAttribute('href') || '').split('#')[1]).find(Boolean);
+    const said = [e.id, e.getAttribute('data-test'), icon].filter(Boolean)[0]; return said ? '(code: ' + said.replace(/[^\p{L}\p{N} _.:-]/gu, '').slice(0, 40) + ')' : ''; };
+  // Words under something that shows nothing itself can still be read
+  const hides = (t, e) => { for (let p = t; p && !within(p, e); p = up(p)) { const s = getComputedStyle(p); if (s.backgroundImage !== 'none' || !/^transparent$|, 0\)$/.test(s.backgroundColor) || /^(IMG|VIDEO|CANVAS|IFRAME)$/.test(p.tagName.toUpperCase())) return true; } return false; };
+  let still = false;"""
+
+
+def for_checking(script: str) -> str:
+    """READ or FIND with the marked things too. What has no name is listed with what the code calls it."""
+    for old, new in (("[onclick]'", f"[onclick],{MARKED}'"), ("let still = false;", ASIDE),
+                     ("if (out.length > had) out[had].n = number(e);", "if (out.length > had) { out[had].n = number(e); const more = aside(e, out[had].name); "
+                                                                       "if (more[0] === '=') out[had].extra = [more, out[had].extra].filter(Boolean).join(', '); else out[had].aside = more; }"),
+                     ("[...e.labels].some(l => within(l, top)))) return;", "[...e.labels].some(l => within(l, top))) && (kind !== 'text' || hides(top, e))) return;"),
+                     ("const e = found[0], target", "const e = window[Symbol.for('changeview found')] = found[0], target")):
+        script = script.replace(old, new)
+    return script
+
+
 CAN_TYPE = """(() => { let e = document.activeElement; while (e && e.shadowRoot && e.shadowRoot.activeElement) e = e.shadowRoot.activeElement;
   return !!e && (e.isContentEditable || e.tagName.toUpperCase() === 'TEXTAREA' || e.tagName.toUpperCase() === 'IFRAME' || e.tagName.toUpperCase() === 'INPUT' && !/^(button|submit|checkbox|radio|file|image|reset|range|color)$/.test(e.type) && !e.readOnly && !e.disabled); })()"""
 
@@ -180,6 +211,14 @@ def until_text(link, wanted: str, most: float) -> None:
         link.listen(0.2)
 
 
+def marked(link, script: str) -> str:
+    """The script as it is, except in the checking mode."""
+    if not getattr(link, "checking", False):
+        return script
+    ask_again(link, MARK)
+    return for_checking(script)
+
+
 def number_all() -> bool:
     """A number for every control, or (the default, which was tested) only for those that their name does not tell apart."""
     return os.environ.get("CHANGEVIEW_NUMBERS") == "all"
@@ -189,7 +228,8 @@ def read_page(link, picture_width: int, scale: float) -> dict:
     """The page's text and controls from top to bottom, with positions in small-picture pixels."""
     for left in range(8, -1, -1):
         try:
-            got = link._run(READ.replace("NUMBER_ROWS", "true" if number_all() else "false"))
+            script = READ.replace("NUMBER_ROWS", "true" if number_all() else "false")
+            got = link._run(marked(link, script))
             break
         except (LinkLost, NoAnswer):
             raise
@@ -208,7 +248,7 @@ def read_page(link, picture_width: int, scale: float) -> dict:
 
 def find(link, name: str, near: str = "", value: str | None = None, which: int = 0, number: int = 0) -> dict:
     """Where a named thing is, after bringing it into view. Waits a moment for one that is only just appearing."""
-    ask = f"{FIND}({json.dumps(name)}, {json.dumps(near)}, {json.dumps(value)}, {json.dumps(which)}, {number:d})"
+    ask = f"{marked(link, FIND)}({json.dumps(name)}, {json.dumps(near)}, {json.dumps(value)}, {json.dumps(which)}, {number:d})"
     if link.home:                              # checked in the same moment as the search, because pages can change between two steps
         moved = json.dumps(OTHER_SITE.format("SITE"))
         ask = f"({json.dumps(same_site(link.home))}.includes(location.origin) ? {ask} : {{problem: {moved}.replace('SITE', location.origin)}})"

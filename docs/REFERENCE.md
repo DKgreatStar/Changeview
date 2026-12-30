@@ -94,10 +94,30 @@ answers from the words until the pictures are there. On other sites, open the tr
 gets nearly full, the recording ends early, keeps what it has and says so. The computer is kept awake meanwhile, but closing a laptop's lid can still
 put it to sleep. ChangeView then tries to reconnect and carry on. That is tested only with a simulated sleep.
 
-### Desktop mode (experimental): look at desktop apps sharply
+### Looking things up on long pages and lists
 
-For desktop apps and screenshots with small print, connect the desktop mode. It is a small server of its own with four tools
-(`look_at_screen`, `view_screenshot`, `zoom` and `screen_position`):
+In web mode the AI can give the words it is looking for. It then gets only the parts of the page around them, with the names of what it can use next. A `find` step
+with the name of a button, such as *Next page*, goes on through up to 20 pages until the words appear.
+
+### Checking mode: find problems in a web app
+
+Add `--check` to the web mode to test a site or an app:
+
+```
+claude mcp add --transport stdio changeview-check -- python -P -m changeview mcp --web --check
+```
+
+Two tools come with it. `try_controls` tries every list, tick box, search field and Clear button of a page by itself, outside of forms, says what each one did, and
+puts them back. `findings` gives a numbered list of what was measured, such as faint text, words that are cut off or a change that stayed after Cancel, and names
+what has not been tried. Use it on test systems: to find problems, the AI also sends forms.
+
+### Desktop mode: read desktop apps
+
+`read_app` reads a window as text: its words, its buttons and fields, and where to click them on the real screen. Later calls send only what changed. It works with apps
+that support Windows' accessibility interface, such as Explorer, Excel, Word and PowerPoint. For other apps the AI uses the pictures below.
+
+For desktop apps and screenshots with small print, connect the desktop mode. It is a small server of its own with five tools
+(`read_app`, `look_at_screen`, `view_screenshot`, `zoom` and `screen_position`):
 
 ```
 python -P -m changeview mcp-config --desktop
@@ -109,7 +129,7 @@ except on screens larger than the AI can take. Later looks show only what change
 the full picture.
 
 **It only looks.** It cannot click or type in desktop apps. If another tool does the clicking, the AI first asks `screen_position` for the
-real place on the screen. **`--desktop` lets the AI see your live screen** whenever it decides to, so close private windows first.
+real place on the screen. **`--desktop` lets the AI see your live screen and read any open window, with the titles of all of them,** whenever it decides to, so close private windows first.
 
 ### Let it use a page in the ordinary mode
 

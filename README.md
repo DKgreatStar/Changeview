@@ -20,14 +20,18 @@ Same task, same AI model, same accuracy, lower price.
 | Filling in long forms on real websites | 42 of 42 fields, both | $0.0204 | **$0.0053** | **74%** |
 | Using calculators on real websites | 3 of 3, both | $0.0152 | **$0.0070** | **54%** |
 | Reading captions in short videos | 61 of 62, both | $0.0280 | **$0.0143** | **49%** |
-| Looking things up on real websites | 6 of 6, both | $0.0217 | **$0.0118** | **46%** |
+| Looking things up on real websites | 16 of 16, both | $0.0374 | **$0.0171** | **54%** |
+| Reading real desktop apps (Explorer, Excel, Word, PowerPoint) | 88 of 88, both | $0.0165 | **$0.0119** | **28%** |
+
+**Finding bugs in web apps.** In two web apps with planted bugs, checking mode found **32 of 48** and screenshots 24, for **27% less** money and with 45% fewer
+tokens. It takes its time: about 6 minutes per app instead of 2 and a half.
 
 **Long videos.** The usual cheap way is to send pictures at even intervals together with the subtitles. On five YouTube videos of 5 to 24 minutes, one question
-per chat cost **64% less** with video mode, with 17 of 18 answers right against 15. Questions about something only seen cost **77% less**. For videos of 80 minutes
-and more, a chat of 24 questions cost $0.02 to $0.06 instead of $0.14 to $0.16, with accuracy within about a point.
+per chat cost **64% less** with video mode, with 17 of 18 answers right against 15. Questions about something only seen cost **77% less**. On two videos of over
+90 minutes it answered **20 of 20** against 11, for **79% less**. For videos of 80 minutes and more, a chat of 24 questions cost $0.02 to $0.06 instead of $0.14 to $0.16, with accuracy within about a point.
 
-<sub>Price of the whole job with Claude Haiku 5.5, one run per task for websites and captions, one to three runs per long video. ChangeView is
-strongest on forms, lookups and long recordings. [All benchmarks](docs/TESTS.md) covers the method and every task tested, including the ones where
+<sub>Price of the whole job with Claude Haiku 5.5, one run per task for forms, calculators and captions, two for lookups and desktop apps, one to three per long video. ChangeView is
+strongest on forms, lookups and long recordings. The caption reader was improved on the same three videos it is measured on here. [All benchmarks](docs/TESTS.md) covers the method and every task tested, including the ones where
 screenshots did as well or better.</sub>
 
 ## Features
@@ -67,9 +71,10 @@ For other apps, `python -P -m changeview mcp-config --web` prints the settings t
 | Mode | Use it for | Start it with |
 |---|---|---|
 | **Web** | Forms, lookups and other jobs on websites | `mcp --web` |
+| **Checking** | Finding bugs in your own web app or test site | `mcp --web --check` |
 | **Video** | Questions about long videos, in a browser tab or a file | `mcp --video` |
-| **Standard** | Screenshots, recordings, captions in short videos and testing web apps | `mcp` |
-| **Desktop** (preview) | Reading desktop apps with small print | `mcp --desktop` |
+| **Standard** | Screenshots, recordings, captions in short videos | `mcp` |
+| **Desktop** | Reading desktop apps such as Excel, Word and Explorer | `mcp --desktop` |
 
 Each mode is its own small server, so the AI only pays for the tools it needs.
 

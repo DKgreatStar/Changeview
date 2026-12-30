@@ -121,6 +121,7 @@ RENAME_SECONDS = 60          # how long to keep trying to name a finished record
 LONG_ADVERT_SECONDS = 900    # the same for a whole video, where stopping would waste much more
 UNCHANGED = ("Nothing has visibly changed since the last look. If you do not have that picture, for example in a "
              "new chat, look again with start_over true.")
+RESTS = (5, 15, 30, 60, 60)  # seconds to wait before going on with a whole video whose tab stopped answering
 TRIES = 3                    # for one moment of a video, and how many missed in a row end a recording
 LONGEST_BRIEF = 600          # seconds of a moving video in one moving_video answer
 MOST_MOMENTS = 12            # in one zoom
@@ -737,10 +738,10 @@ def record_looks(folder: Path, job: dict, config: Config, tab: browser.Tab, port
             last: np.ndarray | None = None
             direct, blurred, stopped = bool(video_times), False, False
             missed: list[float] = []
-            in_a_row, before_this, published = 0, -1, 0.0
+            in_a_row, before_this, published, rests = 0, -1, 0.0, 0
             began = time.monotonic()
             try:
-                stops = in_turn(video_times, every, job) if whole_video else \
+                stops = in_turn(video_times, every, job, missed) if whole_video else \
                     enumerate(video_times or np.arange(0, seconds + 0.001, every).tolist())
                 for i, planned in stops:
                     if first is not None and shutil.disk_usage(folder).free < FULL_DISK:
@@ -764,7 +765,7 @@ def record_looks(folder: Path, job: dict, config: Config, tab: browser.Tab, port
                             time.sleep(max(0.0, began + planned - time.monotonic()))
                             t = time.monotonic() - began if i else 0.0
                             image = link.picture()
-                        in_a_row = 0
+                        in_a_row = rests = 0
                     except (browser.VideoNotReady, browser.NoAnswer) as problem:
                         # A busy computer can make one moment slow. That must not end a long recording.
                         missed.append(planned)
@@ -773,7 +774,16 @@ def record_looks(folder: Path, job: dict, config: Config, tab: browser.Tab, port
                             continue
                         if first is None:
                             raise
-                        why = str(problem) if isinstance(problem, browser.NoAnswer) else "The video no longer loads."
+                        if whole_video and rests < len(RESTS):
+                            # Hours of video must not be lost to a busy minute. What was missed is tried again at the end
+                            time.sleep(RESTS[rests])
+                            rests, in_a_row = rests + 1, 0
+                            try:
+                                link.reconnect()
+                                continue
+                            except browser.BrowserProblem as closed:
+                                problem = closed
+                        why = str(problem) if isinstance(problem, (browser.NoAnswer, browser.LinkLost)) else "The video no longer loads."
                         session.warnings.append(f"Stopped early, before {clock(planned)}: {why}" + (
                             f" Only {len(job['looked'])} of {job['planned']} moments were seen." if whole_video else ""))
                         stopped = True
@@ -843,8 +853,9 @@ def record_looks(folder: Path, job: dict, config: Config, tab: browser.Tab, port
         raise
 
 
-def in_turn(times: list[float], every: float, job: dict) -> Iterator[tuple[int, float]]:
-    """All moments of a whole video: what was asked for at once, then one a minute, then the rest in order."""
+def in_turn(times: list[float], every: float, job: dict, missed: list[float]) -> Iterator[tuple[int, float]]:
+    """All moments of a whole video: what was asked for at once, then one a minute, then the rest in order,
+    and last once more what was missed."""
     stride = max(1, round(FIRST_PASS / every))
     given: set[int] = set()
     for i in [*range(0, len(times), stride), *range(len(times))]:
@@ -857,6 +868,9 @@ def in_turn(times: list[float], every: float, job: dict) -> Iterator[tuple[int, 
         if i not in given:
             given.add(i)
             yield i, times[i]
+    for t in list(missed):
+        missed.remove(t)
+        yield times.index(t), t
 
 
 def pass_advert(link: browser.TabLink, job: dict) -> None:

@@ -20,13 +20,14 @@ import cv2
 import numpy as np
 from mcp.server.mcpserver import MCPServer
 from mcp.server.mcpserver.exceptions import ToolError
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, BeforeValidator, Field
 
 from . import __version__, browser
 from .browser import BrowserProblem, LinkLost, NoAnswer
 from .config import Config
+from .fitting import fit, fits, passage, words_of
 from .control import Hands
-from .mcp_server import ACTS, MARK, READS, Answer, LiveView, cut, own_folder, perform, tell_outcome, to_picture
+from .mcp_server import ACTS, MARK, READS, Answer, LiveView, cut, own_folder, perform, tell_outcome, to_picture, to_words
 from .page import CAN_TYPE, number_all, fill, find, read_page, until_still, until_text
 from .tokens import image_tokens
 from .whole_map import Overview, gray
@@ -34,7 +35,9 @@ from .whole_map import Overview, gray
 BASICS = """Use web pages through short text answers.
 - Start with look_at_tab, once, then only act_in_tab. Its answer says everything that changed; what it does not mention is as it was, so never look again to check.
 - Plan the whole job and put all steps you can foresee, up to 60, in one act_in_tab: a whole form, or several places to read, each followed by
-  a "look" step. It stops and tells you if something does not fit. Most jobs need about 5 calls."""
+  a "look" step. It stops and tells you if something does not fit. Most jobs need about 5 calls.
+- To look something up, give find the words the answer stands near, such as a name, a date or a column: you get only those parts, for a tenth of the
+  cost. For long lists over several pages: {"do": "find", "text": "words", "name": "Next page"}."""
 
 NAMES = """
 - Point by name, not position: {"do": "click", "name": "Open", "near": "row text"}, {"do": "set", "name": "City", "text": "Oslo"}, or by number
@@ -56,6 +59,7 @@ MOST_ROWS = 25          # of a list that was put in another order
 MOST_ROW = 100          # letters of each
 MOST_KEPT = 200         # pictures of one tab on disk
 MOST_PICTURES = 3       # sent without being asked for, in one look
+MOST_PAGES = 4          # pages kept in mind, so that coming back to one sends only what is different there
 MOST_FRUITLESS = 4      # answers in a row without anything new, before saying so
 MOST_ACTING = 35.0      # seconds for all steps of one call: apps give up on slow tools
 NAMELESS = re.compile(r"unnamed \d+$")
@@ -63,9 +67,14 @@ NAMELESS = re.compile(r"unnamed \d+$")
 
 Tab = Annotated[str, Field(description="Only if several are open: words from its title or address, or its id")]
 
+Find = Annotated[list[str], BeforeValidator(to_words, json_schema_input_type=list[str]), Field(
+    description="Only what you look for: words the answer stands near. The answer then has only those parts")]
+MOST_TURNS = 20         # clicks on Next in one find step
+
+
 # ---- doing ---------------------------------------------------------------
 class WebStep(BaseModel):
-    do: Literal["click", "double_click", "move", "drag", "type", "key", "scroll", "wait", "look", "set", "overview"]
+    do: Literal["click", "double_click", "move", "drag", "type", "key", "scroll", "wait", "look", "set", "overview", "find"]
     name: str = Field("", description="Words on the thing, or its label")
     n: int = Field(0, ge=0, description="12 for #12")
     near: str = Field("", description="If several have that name: text beside the right one, such as its row")
@@ -75,7 +84,7 @@ class WebStep(BaseModel):
     y: float = 0
     to_x: float = 0
     to_y: float = 0
-    text: str = Field("", description="type: the text. set: the value, choice, or on/off. key: such as enter or ctrl+a. wait: words to wait for")
+    text: str = Field("", description="type: the text. set: the value, choice, or on/off. key: such as enter or ctrl+a. wait: words to wait for. find: words to look for; with a name, such as Next page, it clicks that until they are there")
     amount: float = Field(0, description="scroll: pixels, positive is down, or give a name to go to. wait: seconds, rarely needed, pages are waited for")
 
 
@@ -88,6 +97,7 @@ class WebHands(Hands):
         self.zoom = picture_width / (link._run("innerWidth") or picture_width)      # picture pixels for one page pixel
         self.scale, self.map = small_scale, whole_map
         self.looks, self.overviews = [], []    # each with the number of actions before it
+        self.shown = 0                         # find steps that said what stands around the words
 
     def take(self, step: WebStep) -> str:
         named = step.name or step.n
@@ -123,6 +133,12 @@ class WebHands(Hands):
                 link.listen(0.15)
                 until_still(link, 4.0)
                 self.looks.append((len(notes), link.picture(), read_page(link, self.width, self.scale)))
+                continue
+            if step.do == "find":
+                said, there = self.search(step, began)
+                notes.append(said)
+                if not there:
+                    break
                 continue
             if step.do == "wait":              # a wait belongs to the action before it
                 if step.text:
@@ -172,6 +188,50 @@ class WebHands(Hands):
         return notes, starts
 
 
+    def search(self, step: WebStep, began: float) -> tuple[str, bool]:
+        """Look for words on the page, and with a name go on to the next page until they are there."""
+        link, wanted, turns, seen = self.link, words_of([step.text]), 0, None
+        if not wanted:
+            return "STOPPED at find: give the words to look for as text", False
+        while True:
+            link.listen(0.15)
+            until_still(link, 6.0)
+            if elsewhere := self.elsewhere():
+                return elsewhere, False
+            page = read_page(link, self.width, self.scale)
+            names = [i["name"] for i in page["items"]]
+            pages = f" after {turns} times {step.name!r}" if turns else ""
+            if any(fits(name, wanted) for name in names):
+                self.shown += 1
+                return f'found "{step.text}"{pages}: {passage(names, wanted)}', True
+            if not step.name:
+                return f'STOPPED at find: "{step.text}" is not on this page', False
+            if names == seen:
+                return f'STOPPED at find: "{step.text}" was not on any page, and {step.name!r} changes nothing any more{pages}', False
+            if turns >= MOST_TURNS or time.monotonic() - began > MOST_ACTING:
+                return f'STOPPED at find: "{step.text}" is not there yet{pages}. Send the step again to go on', False
+            try:
+                spot = find(link, step.name, step.near, which=step.which)
+                if spot.get("covered"):
+                    raise BrowserProblem("something else covers it")
+                self._click(spot["x"], spot["y"])
+                until_new(link, self, names)
+            except (LinkLost, NoAnswer):
+                raise
+            except BrowserProblem as problem:
+                return f'STOPPED at find: "{step.text}" is not on the page{"s" if turns else ""} so far{pages}, and it could not go on: {problem}', False
+            seen, turns = names, turns + 1
+
+
+def until_new(link, hands: WebHands, names: list[str]) -> None:
+    """Wait until the list shows something else, for a few seconds at most."""
+    until = time.monotonic() + 6.0
+    while time.monotonic() < until:
+        link.listen(0.25)
+        if [i["name"] for i in read_page(link, hands.width, hands.scale)["items"]] != names:
+            return
+
+
 # ---- telling -------------------------------------------------------------
 GOES_ON = " (name goes on)"         # dots inside the name were taken for a mistake of the page: "the word Rented is cut off"
 
@@ -182,12 +242,12 @@ def shorter(name: str, most: int) -> str:
 
 
 def line(i: dict) -> str:
-    more = ""
     name = i["name"].replace('"', "”")         # so that a name cannot end its own quotation marks
+    more = ""
     if i["kind"] in ("link", "button", "clickable") and len(name) > MOST_NAME:      # a whole card can be one link. Its beginning is enough to click it
         name, more = shorter(name, MOST_NAME), GOES_ON
     text = (f'{i["kind"]} "{name}"' if i["kind"] != "text" else f'"{name}"') + more
-    return text + (f' #{i["n"]}' if i.get("show") else "") + (f' {i["extra"]}' if i["extra"] else "") + f' at {i["x"]},{i["y"]}'
+    return text + (f' #{i["n"]}' if i.get("show") else "") + (f' {i["aside"]}' if i.get("aside") else "") + (f' {i["extra"]}' if i["extra"] else "") + f' at {i["x"]},{i["y"]}'
 
 
 def lines(items: list[dict], say) -> str:
@@ -348,7 +408,10 @@ class PageView:
         self.scales: dict[int, float] = {}     # of pictures that are not a view of the tab
         self.broken, self.fruitless = None, 0  # broken: the last page the website answered with an error. fruitless: answers in a row without news
         self.turned, self.sent, self.shot = False, 0, None        # turned: the last look showed another page. shot: a look as it was, on request
+        self.all = False                       # list also what is far away, because only the fitting parts are sent
         self.repeated = set()                  # what looks the same in another place of the app, and was said to
+        self.pages: list[dict] = []            # pages that were listed in full and then left, such as the one behind a dialog
+        self.complete = False                  # whether all of this page was told, and not only the parts with certain words
         self.told, self.known, self.placed = {}, {}, set()      # placed: things without a name whose position was given
 
     def keep(self, image: np.ndarray) -> int:
@@ -431,10 +494,31 @@ class PageView:
         # Another page. Only against all that was on the last one: what was held back as too far away is not new
         new = {k for k in now if k not in self.known}
         self.turned, self.sent = not fresh and len(new) > 6 and len(new) > 0.6 * len(now), 0
-        close = {id(i) for i in nearby(everything)}
+        close = {id(i) for i in (everything if self.all else nearby(everything))}
         listed = {k: i for k, i in now.items() if id(i) in close}
         number, answer = None, []
-        if fresh or self.turned:
+        mark = lambda i: (i["extra"], i.get("n") if i.get("show") else None)
+        if self.turned and self.complete:
+            self.pages = [*self.pages, {k: mark(i) for k, i in keyed(old["items"]).items() if k in self.told}][-MOST_PAGES:]
+        self.complete = (self.complete or fresh or self.turned) and not self.all
+        known_page = {}
+        if self.turned and not self.all:       # back where it was before, as after a dialog
+            likeness = lambda p: sum(k in p for k in listed)
+            known_page = max(reversed(self.pages), key=likeness, default={})
+            if len(listed) < 12 or likeness(known_page) < 0.6 * len(listed) or likeness(known_page) < 0.6 * len(known_page):
+                known_page = {}
+        if known_page:
+            self.told, self.placed, self.repeated = {}, set(), set()
+            self.pages = [p for p in self.pages if p is not known_page]
+            differs = [i for k, i in listed.items() if i["kind"] != "drawing" and known_page.get(k) != mark(i)]
+            gone = [k for k in known_page if k not in now and k[0] != "drawing"]
+            answer.append("This is the page from before again" + ("" if differs or gone else ", as it was") + ". What was listed for it still counts." + (
+                " Now different there:\n" + lines(differs, say) if differs else ""))
+            if gone:
+                answer.append("Gone from it: " + "; ".join((f"{k[0]} " if k[0] != "text" else "") + f'"{k[1][:60]}"' for k in gone[:12]) + (f" and {len(gone) - 12} more" if len(gone) > 12 else ""))
+            fresh = True
+            changed, only_set = [], False
+        elif fresh or self.turned:
             again = [] if fresh else [k for k in listed if k in self.told and self.told[k][0] == now[k]["extra"] and k[0] != "drawing"]
             if len(again) < 5:
                 again = []
@@ -478,9 +562,9 @@ class PageView:
                 if still:
                     news.append("Here too: " + "; ".join(say(i) if len(i["name"]) < 60 else f'"{shorter(i["name"], 57)}"{GOES_ON}' for i in still[:12]))
             was, moved = reordered(old["items"], everything)
-            only_set = bool(other) and not (fresh_ones or far or gone or moved)      # what only came into view is no change
             if moved:
                 news.append("The order changed. It is now:\n" + in_order(moved))
+            only_set = bool(other) and not (fresh_ones or far or gone or moved)      # what only came into view is no change
             if news:
                 answer.append("\n".join(news))
             if reached:
@@ -559,17 +643,20 @@ class PageView:
 class TabView(LiveView):
     view: PageView | None = None
 
-    def tell(self, key: object, image: np.ndarray, page: dict, whole: bool, drawings: bool = False) -> Answer:
+    def tell(self, key: object, image: np.ndarray, page: dict, whole: bool, drawings: bool = False, find: list[str] | None = None,
+             told: bool = False) -> Answer:
         """A look as text. The change detector says where something changed that the page's text does not mention."""
         new = self.feed is None or self.key != key or self.feed.latest.shape != image.shape
         if self.view is None or self.key != key:
             self.view = PageView()
-        self.view.show_drawings = drawings
+        self.view.show_drawings, self.view.all = drawings, bool(find)
         before = 0 if new else len(self.feed.pipeline.session.events)
         self.look(key, lambda: image, new)
         boxes = [e.box if e.kind != "full" else None for e in self.feed.pipeline.session.events[before:]]
         answer = self.view.tell(image, page, self.feed.scale, boxes, whole,
                                 lambda im, x, y, w, h: to_picture(cut(im, self.feed.scale, x, y, w, h)))
+        if find:
+            answer = [fit(a, find, told) if isinstance(a, str) else a for a in answer]
         status, loaded = page.get("status", 0), page.get("loaded")
         if status >= 400 and loaded != self.view.broken:
             self.view.broken = loaded
@@ -580,9 +667,13 @@ class TabView(LiveView):
 
 
 # ---- the server ----------------------------------------------------------
-def build_web_server(browser_port: int = browser.PORT, config: Config | None = None) -> MCPServer:
-    config = config or Config()
-    server = MCPServer("changeview-web", instructions=BASICS + NAMES + OVERVIEW, version=__version__, log_level="WARNING")
+def build_web_server(browser_port: int = browser.PORT, config: Config | None = None, checking: bool = False) -> MCPServer:
+    """With `checking`, the mode for finding problems: see checks.py. Without it, nothing of that is loaded or run."""
+    config, checks = config or Config(), None
+    if checking:
+        from . import checks
+    notebook = checks and checks.Notebook()
+    server = MCPServer("changeview-web", instructions=BASICS + NAMES + OVERVIEW + (checks.CHECKING if checks else ""), version=__version__, log_level="WARNING")
     tab_view, reported, heard = TabView(config), {}, set()     # reported: errors are told once each, by the browser's clock. heard: and each kind once
 
     def pick(wanted: str) -> browser.Tab:
@@ -607,6 +698,7 @@ def build_web_server(browser_port: int = browser.PORT, config: Config | None = N
         tab: Tab = "",
         start_over: Annotated[bool, Field(
             description="Get all of it again")] = False,
+        find: Find = [],
     ) -> Answer:
         """Read a browser tab: all of it the first time, later only what changed. Not needed after act_in_tab."""
         found = pick(tab)
@@ -614,11 +706,15 @@ def build_web_server(browser_port: int = browser.PORT, config: Config | None = N
             with browser.TabLink(found, browser_port) as link:
                 def read() -> tuple:
                     image = link.picture()
-                    return image, read_page(link, image.shape[1], scale_of(image))
-                (image, page), now = link.on_one_site(read)
+                    page = read_page(link, image.shape[1], scale_of(image))
+                    return image, page, checks and checks.measure(link, image, scale_of(image), page, notebook)
+                link.checking = checking
+                (image, page, measured), now = link.on_one_site(read)
         except BrowserProblem as problem:
             raise ToolError(str(problem)) from problem
-        answer = tab_view.tell(found.id, image, page, start_over)
+        answer = tab_view.tell(found.id, image, page, start_over or bool(find), find=find)
+        if notebook:
+            answer = checks.shorter(answer) + notebook.add(measured)
         return tab_view.on_site(found.id, now, looked=True) + answer
 
     @server.tool(annotations=ACTS, structured_output=False)
@@ -631,6 +727,7 @@ def build_web_server(browser_port: int = browser.PORT, config: Config | None = N
             description="True for what never stands still, such as a game")] = False,
         show: Annotated[Literal["changes", "drawings"], Field(
             description="drawings: also send the new picture of a changed map or drawing")] = "changes",
+        find: Find = [],
     ) -> Answer:
         """Do steps in a browser tab and get what they changed, also what showed only briefly and errors of the page."""
         found = pick(tab)
@@ -638,20 +735,29 @@ def build_web_server(browser_port: int = browser.PORT, config: Config | None = N
         view, width = tab_view.view, before.shape[1]
 
         def work(link: browser.TabLink):
+            if notebook:
+                link.checking = True
+                hands = checks.CheckHands(link, width, scale, view.map, notebook)
+                outcome = hands.run(steps, moving)
+                now, hands.told = read_page(link, width, scale), any(isinstance(n, checks.Said) for n in outcome.notes)
+                outcome.notes = checks.numbered(outcome.notes, [(after, seen) for after, _, seen in hands.looks] + [(len(outcome.notes), now)])
+                hands.measured = checks.measure(link, outcome.final, scale, now, notebook)
+                return hands, outcome, now
             hands = WebHands(link, width, scale, view.map)
             outcome = hands.run(steps, moving)
             return hands, outcome, read_page(link, width, scale)
         (hands, outcome, page), extra = perform(found, browser_port, reported, answer_boxes, work, tab_view)
         view.map, extra, site = hands.map, extra[:3], extra[3]
 
+        find = find + [s.text for s in steps if s.do == "find"]
         # First what the page is like now: what showed while another page came up is only named
         told, turned = [], False
         for after, image, seen_page in hands.looks:
             told.append(f"Look after action {after}:")
-            told += [a for a in tab_view.tell(found.id, image, seen_page, False, True)
+            told += [a for a in tab_view.tell(found.id, image, seen_page, False, True, find, bool(hands.shown))
                      if not isinstance(a, str) or not a.startswith("Everything else")]
             turned |= view.turned
-        end = tab_view.tell(found.id, outcome.final, page, False, show == "drawings")
+        end = tab_view.tell(found.id, outcome.final, page, False, show == "drawings", find, bool(hands.shown))
         turned |= view.turned
         if not hands.looks:
             told = end
@@ -681,7 +787,7 @@ def build_web_server(browser_port: int = browser.PORT, config: Config | None = N
             answer += [f"Overview of the whole map, joined from {whole_map.views} views, as picture {kept}, {small.shape[1]}x{small.shape[0]}. "
                        + ("" if whole_map.edges and whole_map.edges_sure else "The map goes on beyond this. " if whole_map.edges_sure else "It may go on beyond an empty stretch. ")
                        + "To click something in it, give its x and y in this picture with on_map true; the map is moved there for you:", to_picture(small)]
-        return answer + told
+        return answer + (checks.shorter(told, hands.told) + notebook.add(hands.measured) if notebook else told)
 
     @server.tool(annotations=READS, structured_output=False)
     def open_picture(
@@ -701,6 +807,25 @@ def build_web_server(browser_port: int = browser.PORT, config: Config | None = N
             small = cv2.resize(image, (round(image.shape[1] / scale), round(image.shape[0] / scale)), interpolation=cv2.INTER_AREA)
             return [f"Picture {number}:", to_picture(small)]
         return [f"Picture {number}, x={x:.0f}, y={y:.0f}:", to_picture(cut(image, scale, x, y, width, height))]
+
+    if notebook:
+        @server.tool(annotations=ACTS, structured_output=False)
+        def try_controls(tab: Tab = "") -> str:
+            """Try every list, tick box, search and Clear button of this page at once, outside of forms, and put them back. Says what each did."""
+            from .round import automatic_round
+            found = pick(tab)
+            before, scale = tab_view.seen(found.id, "tab", "look_at_tab")
+
+            def work(link: browser.TabLink):
+                link.checking = True
+                return automatic_round(checks.CheckHands(link, before.shape[1], scale, tab_view.view.map, notebook))
+            lines, _ = perform(found, browser_port, reported, "cancel", work, tab_view)
+            return "\n".join(lines)
+
+        @server.tool(annotations=READS, structured_output=False)
+        def findings() -> str:
+            """What was noted on all pages and does not explain itself, and what was not tried yet. Use it once, before you report."""
+            return notebook.everything()
 
     slim(server)
     return server
@@ -730,5 +855,5 @@ def slim(server: MCPServer) -> None:
         tool.parameters = clean(tool.parameters)
 
 
-def serve_web(browser_port: int = browser.PORT, config: Config | None = None) -> None:
-    build_web_server(browser_port, config).run("stdio")
+def serve_web(browser_port: int = browser.PORT, config: Config | None = None, checking: bool = False) -> None:
+    build_web_server(browser_port, config, checking).run("stdio")

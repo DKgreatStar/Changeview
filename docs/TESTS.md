@@ -49,6 +49,21 @@ Observatory, RubyGems, the WoRMS species register, PostgreSQL and the Debian pac
 | Price | **$0.0118** | $0.0217 | $0.0239 |
 | Seconds | 154 | **137** | 139 |
 
+**Looking things up, version 0.14** (29 December 2026). One question on each of sixteen real sites, each asked twice, Claude Haiku 5.5. The answers were taken from
+the pages without ChangeView before the first run:
+
+| | Right | Steps | Tokens | Price | Seconds |
+|---|---|---|---|---|---|
+| Eight new sites: ChangeView | 16 of 16 | **52** | **284,898** | **$0.0171** | **276** |
+| Eight new sites: screenshots | 16 of 16 | 181 | 797,415 | $0.0374 | 314 |
+| First eight sites: ChangeView | 15 of 16 | **67** | **420,828** | **$0.0226** | **404** |
+| First eight sites: screenshots | **16 of 16** | 279 | 1,343,434 | $0.0552 | 446 |
+
+- The first eight were Wikipedia, python.org, the Python docs, W3C, Alpine Linux, Hex, NASA JPL and a practice site with ice hockey tables. On python.org ChangeView gave up
+  once, because a search step said "found" without showing the passage. That was fixed before the eight new sites were tried.
+- The new ones were a practice bookshop, the Python PEPs, Firefox, pkg.go.dev, SQLite, Node.js, Packagist and the NIST WebBook. The Firefox runs of both ways were done
+  again, because our test had blocked the address the site forwards to.
+
 **Six other public sites**, the same day and one version earlier, one run each. The web mode was the cheapest, but it used 18% more tokens than
 screenshots and was slower. With differences this small, single runs cannot settle which is better:
 
@@ -94,6 +109,22 @@ never sent; a script then compared every field.
 | 2 long forms (USGS, EPA) | Web mode | 42 of 42 fields | **7** | **50,416** | **$0.0053** |
 | | Screenshots | 42 of 42 fields | 32 | 542,776 | $0.0204 |
 
+**Finding planted bugs in web apps** (checking mode, version 0.14, 29 December 2026, Claude Haiku 5.5). Four small apps written for this test, each with
+12 planted bugs and a clean twin. Every buggy app was tested twice and every clean one once with each way. Two blind gradings of every report.
+
+| Apps | | Planted bugs found | False claims on clean apps | Tokens | Price | Seconds |
+|---|---|---|---|---|---|---|
+| Hall booking and club ledger | **Checking mode** | **32 of 48** | 0 | **5.1 M** | **$0.16** | 2,141 |
+| | Screenshots | 23 or 24 of 48 | 0 | 9.3 M | $0.22 | **843** |
+| Clinic and stock list (first round) | **Checking mode** | **26 of 48** | 1 | **3.7 M** | **$0.13** | 1,776 |
+| | Screenshots | 19 of 48 | 0 | 13.3 M | $0.56 | **1,644** |
+
+- The false claim in the first round was ChangeView's own fault: "enter" reached a list out of sight and changed its choice. That was corrected before the second round.
+- In the first round, one screenshot run on a clean app reached its step limit and gave no report, so it could not make a false claim either.
+- Neither way finds everything: a third of the planted bugs stayed hidden from checking mode, half from screenshots.
+- On the ledger alone, checking mode cost about as much as screenshots, because the page came back after each dialog and was sent again. Version 0.14 now sends only
+  what is different on a page it already sent. That change came after these runs.
+
 **Finding problems in two public web apps**, one run each (28 December 2026): a practice shop with planted bugs, and TodoMVC. This was a
 draw. Both ways found 14 real problems, and both missed most of the planted behaviour bugs, such as a remove button that does nothing.
 
@@ -117,11 +148,22 @@ Please read these with it:
 
 ## Desktop screens (desktop mode, experimental)
 
-**On real apps it did not save anything.** Three real windows (File Explorer, Excel, Windows Settings), 11 questions and places to click on each,
-one run each with Claude Haiku 5.5, 28 December 2026: both ways got all 33 right, but desktop mode cost **$0.0050 against $0.0040** for the
-whole screenshot and used 40,119 tokens against 20,334. Real apps have little empty space to take out, and turning positions into real
-ones takes an extra step. For single looks at real apps, an ordinary screenshot is cheaper. The later looks, which send only what
-changed, have not been tried by an AI yet.
+**Real desktop apps as text** (version 0.14, 29 December 2026). File Explorer, Excel, Word and PowerPoint with made-up files, 11 questions and places to click on
+in each, and two changes on the way. "ChangeView" is `read_app`, "Screenshots" a full-size picture of the same window at each look. Two runs each, Claude Haiku 5.5:
+
+| 16 runs | ChangeView | Screenshots |
+|---|---|---|
+| Right | 88 of 88 | 88 of 88 |
+| Tokens | **196,460** | 246,969 |
+| Price | **$0.0119** | $0.0165 |
+| Seconds | 199 | **192** |
+
+- It was cheaper in all four apps (10% to 43%). In PowerPoint, where there is little text to read, it used 9% more tokens.
+- A first round with other files ended 87 against 88 of 88: one click in Excel was a column off. The fault was fixed and everything repeated with new files, which is
+  the table above. The first round used 17% fewer tokens and cost 39% less.
+- Reading and pointing were tested, not clicking: desktop mode only looks.
+- Apps that do not support Windows' accessibility interface are read from pictures. With pictures alone, an earlier version cost more than screenshots
+  on real apps ($0.0050 against $0.0040, 33 of 33 right both ways).
 
 The made-up screens of the earlier test had far more empty space:
 
@@ -188,6 +230,19 @@ the steps of the drawing and answered questions about things that are only visib
 ChangeView was clearly better at details, but plain pictures described the order of the work better, and for less money. In one video ChangeView
 left out whole stages. The pictures came without subtitles, and pictures with subtitles were not tested.
 
+**One question about a video of over 90 minutes** (video mode 0.14, 30 December 2026, Claude Haiku 5.5). A QGIS course (1:52) and a painting lesson (1:33), 20 chats
+with one question each and with each way. The questions and answers were written down beforehand, from pictures and words of the video. Two blind gradings agreed on every answer.
+
+| | 48 even pictures and the subtitles | Video mode |
+|---|---|---|
+| Something seen at a certain moment | 1 of 10, $0.097 | **10 of 10, $0.015** |
+| Something said | 10 of 10, $0.045 | **10 of 10, $0.016** |
+| Together | 11 of 20, 1.01 M tokens, $0.142 | **20 of 20, 0.23 M tokens, $0.030** |
+| Seconds per answer | **11** | 18 |
+
+- Pictures at even intervals are about two minutes apart in videos this long, so they rarely show a certain moment. That is what the first row measures.
+- The subtitles were there after 4 and 6 seconds. Going through all pictures took 23 and 29 minutes on a busy computer. The answers above were given after that.
+
 **One question about a video** (video mode 0.13, 29 December 2026, Claude Haiku 5.5). 18 chats with one question each, about five videos of 5 to 24 minutes. Six
 questions were about something only seen, twelve about something said:
 
@@ -249,6 +304,19 @@ These times were taken on a computer that was busy with other work. **Live, with
 
 **Tighter crops** (0.11 against 0.10, 24 runs with Claude Haiku 5.5 on six made-up screen recordings). Recordings watched change by change cost about 10%
 less, with 71 of 72 answers right against 69 of 72. A recording of a large table saved far more, which would raise the average to 33%.
+
+## Captions in short videos
+
+Three short videos with burned-in captions, one run each with Claude Haiku 5.5, 28 December 2026. The captions were listed from the full-quality pictures first.
+
+| | Right | Tokens | Price | Seconds |
+|---|---|---|---|---|
+| ChangeView | 61 of 62 | 197,875 | **$0.0143** | 324 |
+| Screenshots | 61 of 62 | 202,345 | $0.0280 | **115** |
+
+- This is the second round. In the first, ChangeView got 57 of 62, because it did not see captions that move up and down. The caption reader was corrected on these same
+  three videos, so other videos may come out differently.
+- Two of the ChangeView times are too short: the prepared recordings of the first round were used again. A first look takes minutes.
 
 ## Notes on the other tests
 

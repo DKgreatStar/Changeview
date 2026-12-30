@@ -33,6 +33,9 @@ def add_browser_options(parser: argparse.ArgumentParser) -> None:
     parser.add_argument("--web", action="store_true",
                         help="web mode: only the four tools for using web pages, in as few steps as possible. "
                              "The AI can look, click and type in tabs of a browser opened with 'changeview browser'")
+    parser.add_argument("--check", action="store_true",
+                        help="with --web: the checking mode, for finding problems in a site or app. Each step also says when it did "
+                             "nothing, and what can be measured is reported as a fact. It costs more than the plain web mode")
     parser.add_argument("--allow-browser", action="store_true",
                         help="also let the AI look at tabs of a browser opened with 'changeview browser' "
                              "or with a debugging port")
@@ -78,10 +81,10 @@ def compact_one(source: str, out: str) -> int:
 
 def mcp_config(folders: list[str] | None, allow_screen: bool, allow_browser: bool = False,
                browser_port: int = 9222, allow_control: bool = False, web: bool = False,
-               desktop: bool = False, video: bool = False) -> str:
+               desktop: bool = False, video: bool = False, check: bool = False) -> str:
     """Settings text with this computer's real paths filled in."""
     if web:                # under its own name, so that both can be connected
-        args = ["-P", "-m", "changeview", "mcp", "--web"] + (["--browser-port", str(browser_port)] if browser_port != 9222 else [])
+        args = ["-P", "-m", "changeview", "mcp", "--web"] + (["--check"] if check else []) + (["--browser-port", str(browser_port)] if browser_port != 9222 else [])
         return json.dumps({"mcpServers": {"changeview-web": {"command": sys.executable, "args": args}}}, indent=2)
     # -P: Python would otherwise run files such as cv2.py from the folder the AI app happens to start it in
     args = ["-P", "-m", "changeview", "mcp"]
@@ -223,6 +226,8 @@ def main(argv: list[str] | None = None) -> int:
         elif args.command in ("mcp", "mcp-config") and args.desktop and (args.web or args.allow_browser or args.allow_control):
             raise ValueError("--desktop is a mode of its own, without the browser. Connect ChangeView a second time without "
                              "--desktop for that.")
+        elif args.command in ("mcp", "mcp-config") and args.check and not args.web:
+            raise ValueError("--check is a part of the web mode: use --web --check.")
         elif args.command in ("mcp", "mcp-config") and args.web and (args.folder or args.allow_screen):
             raise ValueError("--web is a mode of its own, without files or the live screen. Connect ChangeView a second "
                              "time without --web for those.")
@@ -233,7 +238,7 @@ def main(argv: list[str] | None = None) -> int:
                 config.set(item)
             if args.web:
                 from .web import serve_web
-                serve_web(args.browser_port, config)
+                serve_web(args.browser_port, config, args.check)
                 return 0
             if args.video:
                 from .video import serve_video
@@ -247,7 +252,7 @@ def main(argv: list[str] | None = None) -> int:
                   args.allow_control)
         elif args.command == "mcp-config":
             print(mcp_config(args.folder, args.allow_screen, args.allow_browser, args.browser_port, args.allow_control,
-                             args.web, args.desktop, args.video))
+                             args.web, args.desktop, args.video, args.check))
         elif args.command == "browser":
             from .browser import open_browser
             open_browser(args.address, args.port)

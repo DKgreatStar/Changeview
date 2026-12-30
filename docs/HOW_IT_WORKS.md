@@ -139,6 +139,16 @@ into rearranged parts was tested too: it cost the AI more thinking than it saved
 things lying across some of them, as in a calendar or a time chart, are a scale. That stretch is never cut, or equal weeks would look unequal. Each
 picture remembers which pixels of the screen it shows, so any position in it can be turned back into the exact place.
 
+**Only the part that was asked for.** A results page easily has 5,000 letters, and the answer stands in one line. Given the words to look for, web mode sends the
+lines around them, with the names of the columns and of what can be used next. A step that finds something shows the passage itself, also when the page did not change.
+
+**Let the program press the buttons.** In recorded bug hunts, most steps went into trying one menu after the other. `try_controls` does that round alone and
+reports one line for each choice, so the AI spends its steps on forms and dialogs. The closing list has one numbered line per measured fact, because facts that stood
+together in one long line were overlooked.
+
+**An app's own words, not its picture.** Windows gives screen readers the names, values and places of what is in a window. Desktop mode reads the same
+interface and joins it into rows with column names. A row that changes later repeats its column names, so that no cell is mixed up.
+
 **Native lists and date fields** open outside the page or ignore typed text, so their value is set directly, and the page is told.
 A value that does not fit is refused with the choices or the right way to write it.
 
@@ -186,8 +196,13 @@ of the text and icon edges may be missing.
 | `captions.py` | Camera shots and burned-in captions of moving videos |
 | `control.py` | Clicks, typing, brief messages and page checks |
 | `web.py` | The web mode: its tools, steps by name, and telling what changed as text |
+| `fitting.py` | Only the parts of a page around the words looked for |
+| `checks.py` | The checking mode: what each step did, what can be measured, and what is left to try |
+| `round.py` | The automatic round through lists, filters and searches |
 | `video.py` | The video mode: three tools for long videos |
 | `desktop.py` | The desktop mode: its tools, and what changed on the screen |
+| `uia.py` | Reads the windows of desktop apps through Windows' accessibility interface |
+| `apps.py` | A window as text, and what changed in it |
 | `tight.py` | A sharp picture without empty space, and the way back to real positions |
 | `page.py` | The page as text, and finding things by name |
 | `whole_map.py` | One overview of a map larger than its window |
