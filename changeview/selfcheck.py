@@ -9,7 +9,7 @@ from pathlib import Path
 
 from . import easy_setup
 
-SECONDS = 19                   # the whole check stays under twenty
+SECONDS = 45                   # a busy computer can need 20 to start; a quiet one answers in 5
 
 
 class CheckFailed(Exception):

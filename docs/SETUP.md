@@ -51,7 +51,7 @@ The setup tells you if they are missing, and gives the line to type to get them.
 | "Setting up did not finish" | Check your internet connection, quit your AI app, start the setup file again |
 | "No supported AI app was found" | Install your AI app, open it once, quit it, start the setup file again |
 | "Left alone: its settings file is not valid JSON" | The app's settings file has a typing mistake. Nothing was changed. Ask someone to fix the file named on screen |
-| "ChangeView did not answer within 19 seconds" | Start the setup file again. The first time can be slow while virus protection checks the new files |
+| "ChangeView did not answer within 45 seconds" | Start the setup file again. The first time can be slow while virus protection checks the new files |
 | The AI app does not mention ChangeView | Quit the app completely and open it again. Then start the setup file again and read its last lines |
 | The Mac says the file cannot be run | In Terminal, type `bash ` (with a space), drag the setup file into the window, press Enter |
 
