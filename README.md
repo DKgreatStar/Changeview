@@ -23,7 +23,7 @@ Same task, same AI model, same accuracy, lower price.
 | Looking things up on real websites | 16 of 16, both | $0.0374 | **$0.0171** | **54%** |
 | Reading real desktop apps (Explorer, Excel, Word, PowerPoint) | 88 of 88, both | $0.0165 | **$0.0119** | **28%** |
 
-**Finding bugs in web apps.** In two web apps with planted bugs, checking mode found **32 of 48** and screenshots 24, for **27% less** money and with 45% fewer
+**Finding bugs in web apps.** In two web apps with planted bugs, checking mode found **28 of 48** and screenshots 24, for **20% less** money and with 36% fewer
 tokens. It takes its time: about 6 minutes per app instead of 2 and a half.
 
 **Long videos.** The usual cheap way is to send pictures at even intervals together with the subtitles. On five YouTube videos of 5 to 24 minutes, one question

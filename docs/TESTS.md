@@ -110,20 +110,22 @@ never sent; a script then compared every field.
 | | Screenshots | 42 of 42 fields | 32 | 542,776 | $0.0204 |
 
 **Finding planted bugs in web apps** (checking mode, version 0.14, 29 December 2026, Claude Haiku 5.5). Four small apps written for this test, each with
-12 planted bugs and a clean twin. Every buggy app was tested twice and every clean one once with each way. Two blind gradings of every report.
+12 planted bugs and a clean twin. Every buggy app was tested twice and every clean one once with each way. Two blind gradings of every report. The second pair of apps was tested again with the
+final version, and those are the numbers in the README.
 
 | Apps | | Planted bugs found | False claims on clean apps | Tokens | Price | Seconds |
 |---|---|---|---|---|---|---|
-| Hall booking and club ledger | **Checking mode** | **32 of 48** | 0 | **5.1 M** | **$0.16** | 2,141 |
+| Hall booking and club ledger | **Checking mode**, final 0.14 | **28 of 48** | 0 | **6.0 M** | **$0.18** | not compared |
+| | Checking mode, the day before | 32 of 48 | 0 | 5.1 M | $0.16 | 2,141 |
 | | Screenshots | 23 or 24 of 48 | 0 | 9.3 M | $0.22 | **843** |
 | Clinic and stock list (first round) | **Checking mode** | **26 of 48** | 1 | **3.7 M** | **$0.13** | 1,776 |
 | | Screenshots | 19 of 48 | 0 | 13.3 M | $0.56 | **1,644** |
 
 - The false claim in the first round was ChangeView's own fault: "enter" reached a list out of sight and changed its choice. That was corrected before the second round.
 - In the first round, one screenshot run on a clean app reached its step limit and gave no report, so it could not make a false claim either.
-- Neither way finds everything: a third of the planted bugs stayed hidden from checking mode, half from screenshots.
-- On the ledger alone, checking mode cost about as much as screenshots, because the page came back after each dialog and was sent again. Version 0.14 now sends only
-  what is different on a page it already sent. That change came after these runs.
+- Neither way finds everything: a third or more of the planted bugs stayed hidden from checking mode, half from screenshots.
+- The two rows of checking mode show how much runs differ from one another.
+- On the ledger alone, checking mode cost about as much as screenshots, because a long page is often sent again after a dialog closes.
 
 **Finding problems in two public web apps**, one run each (28 December 2026): a practice shop with planted bugs, and TodoMVC. This was a
 draw. Both ways found 14 real problems, and both missed most of the planted behaviour bugs, such as a remove button that does nothing.
