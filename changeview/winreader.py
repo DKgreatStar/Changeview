@@ -17,24 +17,26 @@ import numpy as np
 
 HELPERS = 3                          # more of them would take the processor away from the browser and the video
 LARGEST = 2560                       # pixels on a side. More takes longer and does not read better
-START_SECONDS, READ_SECONDS = 30, 60
+START_SECONDS, READ_SECONDS = 12, 60
 
-# Only single quotation marks, because it is handed over on the command line
+# Only single quotation marks, because it is handed over on the command line. And no command that lives in a module, such as
+# Add-Type or New-Object: AI apps start programs with few settings, and then PowerShell searches all modules for it, for minutes
 SCRIPT = """
 $ErrorActionPreference = 'Stop'
-Add-Type -AssemblyName System.Runtime.WindowsRuntime
+$PSModuleAutoLoadingPreference = 'None'
+$null = [Reflection.Assembly]::LoadWithPartialName('System.Runtime.WindowsRuntime')
 $null = [Windows.Media.Ocr.OcrEngine, Windows.Foundation, ContentType = WindowsRuntime]
 $null = [Windows.Globalization.Language, Windows.Foundation, ContentType = WindowsRuntime]
 $picture = [Windows.Graphics.Imaging.SoftwareBitmap, Windows.Foundation, ContentType = WindowsRuntime]
 $gray = [Windows.Graphics.Imaging.BitmapPixelFormat]::Gray8
-$copy = $picture.GetMethods() | Where-Object { $_.Name -eq 'CreateCopyFromBuffer' -and $_.GetParameters().Count -eq 4 } | Select-Object -First 1
-$wait = [System.WindowsRuntimeSystemExtensions].GetMethods() | Where-Object { $_.Name -eq 'AsTask' -and $_.GetParameters().Count -eq 1 -and $_.GetParameters()[0].ParameterType.Name -eq 'IAsyncOperation`1' } | Select-Object -First 1
+$copy = @($picture.GetMethods() | Where-Object { $_.Name -eq 'CreateCopyFromBuffer' -and $_.GetParameters().Count -eq 4 })[0]
+$wait = @([System.WindowsRuntimeSystemExtensions].GetMethods() | Where-Object { $_.Name -eq 'AsTask' -and $_.GetParameters().Count -eq 1 -and $_.GetParameters()[0].ParameterType.Name -eq 'IAsyncOperation`1' })[0]
 $wait = $wait.MakeGenericMethod([Windows.Media.Ocr.OcrResult])
-$english = New-Object Windows.Globalization.Language 'en-US'
+$english = [Windows.Globalization.Language]::new('en-US')
 $engine = [Windows.Media.Ocr.OcrEngine]::TryCreateFromLanguage($english)
 if (-not $engine) { $engine = [Windows.Media.Ocr.OcrEngine]::TryCreateFromUserProfileLanguages() }
-$from = New-Object IO.BinaryReader ([Console]::OpenStandardInput())
-$to = New-Object IO.StreamWriter ([Console]::OpenStandardOutput(), (New-Object Text.UTF8Encoding $false))
+$from = [IO.BinaryReader]::new([Console]::OpenStandardInput())
+$to = [IO.StreamWriter]::new([Console]::OpenStandardOutput(), [Text.UTF8Encoding]::new($false))
 $to.NewLine = [string][char]10
 if ($engine) { $to.WriteLine('ready') } else { $to.WriteLine('none') }
 $to.Flush()

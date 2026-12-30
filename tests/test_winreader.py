@@ -1,13 +1,16 @@
 """The text reader that is part of Windows, and when Tesseract is used instead."""
 
+import os
+import re
 import subprocess
 import sys
+from concurrent.futures import ThreadPoolExecutor
 
 import cv2
 import numpy as np
 import pytest
 
-from changeview import textreader
+from changeview import textreader, winreader
 from changeview.textreader import Line, TextReader, apart, hardness
 
 here = pytest.mark.skipif(sys.platform != "win32" or textreader.windows_reader() is None, reason="Windows has no text reader here")
@@ -27,6 +30,30 @@ def test_words_and_their_places_are_found():
     x, y, w, h = lines[0].box
     assert abs(x - 30) < 8 and 30 < y < 45 and 300 < w < 400 and 15 < h < 40
     assert 15 < lines[0].letter_height < 40
+
+
+@here
+def test_it_starts_with_the_few_settings_an_ai_app_gives(monkeypatch):
+    from mcp.client.stdio import get_default_environment
+    few = get_default_environment()
+    for name in list(os.environ):
+        if name.upper() not in {n.upper() for n in few}:
+            monkeypatch.delenv(name)
+    helper = winreader.Helper()
+    assert helper.ready
+    helper.close()
+
+
+def test_its_script_needs_no_module():
+    commands = set(re.findall(r"\b[A-Z][a-z]+-[A-Z][A-Za-z]+\b", winreader.SCRIPT))
+    assert commands <= {"Where-Object"}, commands          # part of PowerShell itself
+
+
+@here
+def test_several_pictures_at_once_share_one_reader():
+    textreader._windows_reader.cache_clear()
+    with ThreadPoolExecutor(4) as pool:
+        assert len({id(r) for r in pool.map(lambda _: textreader.windows_reader(), range(4))}) == 1
 
 
 @here

@@ -6,6 +6,7 @@ import os
 import re
 import shutil
 import sys
+import threading
 from dataclasses import dataclass
 from functools import lru_cache
 from pathlib import Path
@@ -49,9 +50,17 @@ def knows_english(command: str) -> bool:
 DEGREES = re.compile(r"\b(\d+(?:\.\d+)?)0([FC])\b")        # Windows takes the sign in 77°F for a zero
 
 
-@lru_cache
 def windows_reader():
-    """One for the whole program, or None where Windows has no text reader."""
+    """One for the whole program, also when several pictures ask at once, or None where Windows has no text reader."""
+    with ONE_AT_A_TIME:
+        return _windows_reader()
+
+
+ONE_AT_A_TIME = threading.Lock()
+
+
+@lru_cache
+def _windows_reader():
     if sys.platform != "win32" or os.environ.get("CHANGEVIEW_READER") == "tesseract":
         return None
     from .winreader import WindowsReader
