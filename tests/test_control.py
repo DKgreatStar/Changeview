@@ -245,6 +245,40 @@ def test_brief_messages_are_caught_between_steps(folder, desk):
     assert not failed and "only briefly" in words(parts)
 
 
+def test_brief_messages_are_caught_when_the_first_picture_is_late(folder, desk, monkeypatch):
+    """On a slow computer the click came first, and without a picture from before it nothing could be compared."""
+    start, listen, take = browser.TabLink.call, browser.TabLink.listen, browser.TabLink._next
+    began, held = [0.0], []
+
+    def hold(link):
+        """Pictures of the first 0.7 seconds only arrive after that."""
+        if link.stream is None:
+            return
+        if time.monotonic() - began[0] < 0.7:
+            held.extend(link.stream)
+            link.stream.clear()
+        elif held:
+            link.stream[:0] = [(time.monotonic(), data) for _, data in held]
+            held.clear()
+
+    def call(link, method, *args, **given):
+        if method == "Page.startScreencast" and given.get("quality") == 80:
+            began[0] = time.monotonic()
+        return start(link, method, *args, **given)
+
+    def late(what):
+        def then(link, *args):
+            answer = what(link, *args)
+            hold(link)
+            return answer
+        return then
+    monkeypatch.setattr(browser.TabLink, "call", call)
+    monkeypatch.setattr(browser.TabLink, "listen", late(listen))
+    monkeypatch.setattr(browser.TabLink, "_next", late(take))
+    _, (failed, parts) = run(folder, ("look_at_tab", {}), click(300), **desk)
+    assert not failed and "only briefly" in words(parts)
+
+
 def test_brief_messages_and_errors_are_caught(folder, desk):
     _, flash, broken, again = run(folder, ("look_at_tab", {}), click(300), click(500), click(900), **desk)
     assert "only briefly" in words(flash[1]) and any(not isinstance(p, str) for p in flash[1])

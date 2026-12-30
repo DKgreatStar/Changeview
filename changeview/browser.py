@@ -448,7 +448,10 @@ class TabLink:
         self.call("Page.stopScreencast")
         self.stream = []
         self.call("Page.startScreencast", format="jpeg", quality=80, maxWidth=1280, maxHeight=1280)
-        self.listen(0.2)                       # the first picture comes at once
+        self.listen(0.2)                       # the first picture comes at once, but not on a busy computer
+        give_up = time.monotonic() + 3
+        while not self.stream and time.monotonic() < give_up:       # without it, nothing brief can be recognised
+            self.listen(0.1)
 
     def picture(self) -> np.ndarray:
         """What the tab shows right now."""
