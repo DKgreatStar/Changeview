@@ -2,6 +2,7 @@
 
 import asyncio
 import base64
+import time
 
 import cv2
 import numpy as np
@@ -47,10 +48,22 @@ def site(tmp_path_factory):
     yield from open_desk(tmp_path_factory, SITE, "Web desk")
 
 
+def the_tab(port, seconds=15):
+    """The test page. While the browser changes to another website it can have no page for a moment."""
+    until = time.monotonic() + seconds
+    while True:
+        try:
+            return browser.find_tab("Web desk", port)
+        except browser.BrowserProblem:
+            if time.monotonic() > until:
+                raise
+            time.sleep(0.1)
+
+
 def use(site, *calls):
     """A fresh page and server. Returns [(is_error, text, [pictures]), ...]"""
     port = site["browser_port"]
-    with browser.TabLink(browser.find_tab("Web desk", port), port) as link:
+    with browser.TabLink(the_tab(port), port) as link:
         link.call("Page.reload")
         link.listen(0.8)
 
@@ -71,7 +84,7 @@ def use(site, *calls):
 
 def page(site, script):
     port = site["browser_port"]
-    with browser.TabLink(browser.find_tab("Web desk", port), port) as link:
+    with browser.TabLink(the_tab(port), port) as link:
         return link._run(script)
 
 

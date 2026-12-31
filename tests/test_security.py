@@ -2,6 +2,7 @@
 
 import json
 import os
+import re
 import subprocess
 import sys
 import tempfile
@@ -20,7 +21,7 @@ from changeview.frames import read_image
 from changeview.pipeline import Session
 
 from test_control import open_desk
-from test_web import LOOK, act, fill, press, use
+from test_web import LOOK, act, fill, press, the_tab, use
 
 PAGE = r"""<!doctype html><title>Web desk</title><h1>Start</h1><label>Amount <input id=amount></label>
 <button id=pay onclick="document.title = 'Web desk paid'">Confirm</button>
@@ -44,7 +45,7 @@ def site(tmp_path_factory):
 def at_the_start(request):
     if "site" in request.fixturenames:
         port = request.getfixturevalue("site")["browser_port"]
-        with browser.TabLink(browser.list_tabs(port)[0], port) as link:
+        with browser.TabLink(the_tab(port), port) as link:
             link._run("location.hostname === '127.0.0.1' ? location.reload() : location.hostname = '127.0.0.1'")
             link.listen(1.2)
 
@@ -83,7 +84,7 @@ def test_steps_stop_when_the_tab_went_to_another_site_meanwhile(site):
     _, stopped, looked, after = use(site, LOOK, go_away, act(fill("Amount", "500"), press("Confirm")), LOOK, act(fill("Amount", "7")))
     said = "\n".join(lines_of(stopped))
     assert "STOPPED: the tab is on another website now, http://localhost" in said, said
-    assert "500" not in "\n".join(lines_of(looked)) and "paid" not in browser.list_tabs(site["browser_port"])[0].title
+    assert "500" not in re.sub(r"localhost:\d+", "", "\n".join(lines_of(looked))) and "paid" not in browser.list_tabs(site["browser_port"])[0].title
     assert "STOPPED" not in "\n".join(lines_of(after))                      # it knows by now, and may go on
 
 
@@ -199,7 +200,7 @@ def test_keys_and_positions_do_not_reach_another_site(site, delay):
     use(site, LOOK, act(press("Go away"), {"do": "wait", "amount": delay}, {"do": "key", "text": "tab"}, {"do": "type", "text": "secret"},
                         {"do": "click", "x": 100, "y": 60}))
     port = site["browser_port"]
-    with browser.TabLink(browser.list_tabs(port)[0], port) as link:
+    with browser.TabLink(the_tab(port), port) as link:
         link.listen(1)
         assert link._run("location.hostname") == "localhost" and link._run("[amount.value, code.value, dots.value].join()") == ",hunter2,swordfish"
 
