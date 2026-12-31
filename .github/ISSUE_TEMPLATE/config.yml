@@ -1,0 +1,5 @@
+blank_issues_enabled: true
+contact_links:
+  - name: Setup guide
+    url: https://github.com/DKgreatStar/Changeview/blob/main/docs/SETUP.md
+    about: Help with installing, updating and removing ChangeView

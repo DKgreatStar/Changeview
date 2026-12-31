@@ -228,7 +228,7 @@ The screens are in [examples/screens](../examples/screens), so you can repeat th
 ## Limits
 
 - Measured mainly with Claude Haiku 5.5. The runs behind every number are in [Benchmarks](TESTS.md).
-- Windows 11 is the supported system. Setup also passes on Mac and Linux, but the full test suite does not pass there yet.
+- Windows 11 is the supported system.
 - It is built for screens. In camera footage, games and animation everything changes at once, so
   `watch_recording` saves nothing there. Use `moving_video`. It shows only one moment of every camera shot, so an
   action within a shot can be missed.

@@ -1,0 +1,19 @@
+name: Idea
+description: Suggest something new or better
+labels: [enhancement]
+body:
+  - type: textarea
+    id: job
+    attributes:
+      label: What do you want to get done?
+      placeholder: The job itself, for example "fill in the same form for 20 people"
+    validations:
+      required: true
+  - type: textarea
+    id: idea
+    attributes:
+      label: Your idea
+  - type: textarea
+    id: now
+    attributes:
+      label: How do you do it today?

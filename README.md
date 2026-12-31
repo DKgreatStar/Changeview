@@ -9,7 +9,9 @@ screenshot at every step. It sends the page or screen once, then only text and w
 ![Python 3.12+](https://img.shields.io/badge/python-3.12%2B-blue)
 [![License: Apache 2.0](https://img.shields.io/badge/license-Apache%202.0-blue)](LICENSE)
 
-![Three looks at the same screen cost 714, 13 and 60 tokens](docs/looks.png)
+![A booking form is filled in and sent. ChangeView answers with about 1,500 tokens, screenshots would take about 4,800](docs/demo.gif)
+
+<sub>Real answers from ChangeView 0.15 on a sample booking page. Token counts are estimates.</sub>
 
 ## Benchmarks
 
@@ -91,6 +93,8 @@ Each mode is its own small server, so the AI only pays for the tools it needs.
 2. **Send the difference.** After each action, ChangeView compares before and after and sends only what is new, gone or moved.
 3. **Zoom when needed.** If the AI needs detail, it asks for a sharp close-up of that spot.
 
+![Three looks at the same screen cost 714, 13 and 60 tokens](docs/looks.png)
+
 [More on how it works](docs/HOW_IT_WORKS.md)
 
 ## Security
@@ -117,15 +121,12 @@ Each mode is its own small server, so the AI only pays for the tools it needs.
 - [Reference: all modes, tools and settings](docs/REFERENCE.md)
 - [Benchmarks](docs/TESTS.md)
 - [How it works](docs/HOW_IT_WORKS.md)
+- [Changelog](CHANGELOG.md)
 
 ## Contributing
 
-Bug reports and ideas are welcome as [issues](https://github.com/DKgreatStar/Changeview/issues). To run the tests:
-
-```
-pip install -e ".[test]"
-python -m pytest
-```
+Bug reports, ideas and pull requests are welcome. [CONTRIBUTING.md](CONTRIBUTING.md) explains how, and [SECURITY.md](SECURITY.md) says how to
+report a security problem privately.
 
 ## License
 
