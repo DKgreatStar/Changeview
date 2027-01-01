@@ -16,20 +16,27 @@ screenshot at every step. It sends the page or screen once, then only text and w
 
 Same task, same AI model. ChangeView used fewer tokens and cost less in every row below, and was as accurate or better in nine of them.
 
-Each cell reads screenshots → **ChangeView**.
-
-| Task | Accuracy | Tokens | Price | Saved |
-|---|---|---|---|---|
-| Filling in long forms on real sites | 42 of 42 → **42 of 42** | 543 K → **50 K** | $0.020 → **$0.0053** | **74%** |
-| Looking things up on 16 real sites | 32 of 32 → **31 of 32** | 2.1 M → **706 K** | $0.093 → **$0.040** | **57%** |
-| Using calculators on real sites | 3 of 3 → **3 of 3** | 310 K → **117 K** | $0.015 → **$0.0070** | **54%** |
-| Clicking through test pages, per task | 12 of 12 → **12 of 12** | 288 K → **34 K** | $0.010 → **$0.0021** | **80%** |
-| Finding planted bugs in web apps | 24 of 48 → **28 of 48** | 9.3 M → **6.0 M** | $0.223 → **$0.180** | **20%** |
-| Reading Explorer, Excel, Word, PowerPoint | 88 of 88 → **88 of 88** | 247 K → **196 K** | $0.017 → **$0.012** | **28%** |
-| Reading captions in short videos | 61 of 62 → **61 of 62** | 202 K → **198 K** | $0.028 → **$0.014** | **49%** |
-| A question about a 5 to 24 minute video | 15 of 18 → **17 of 18** | 468 K → **184 K** | $0.069 → **$0.025** | **64%** |
-| A question about a 90+ minute video | 11 of 20 → **20 of 20** | 1.01 M → **230 K** | $0.142 → **$0.030** | **79%** |
-| A long chat about an 80+ minute video | 64.8 of 72 → **66.8 of 72** | 1.94 M → **1.57 M** | $0.44 → **$0.10** | **77%** |
+<p>Each pair reads: screenshots → <b>ChangeView</b>.</p>
+<table>
+<thead>
+<tr><th align="left">Task</th><th align="right">Saved on price</th><th align="center">Right answers</th><th align="center">Tokens</th><th align="center">Price</th></tr>
+</thead>
+<tbody>
+<tr><th colspan="5" align="left">Websites</th></tr>
+<tr><td>Long forms on real sites</td><td align="right"><b>74%</b></td><td align="center">42/42&nbsp;→&nbsp;<b>42/42</b></td><td align="center">543&nbsp;K&nbsp;→&nbsp;<b>50&nbsp;K</b></td><td align="center">$0.020&nbsp;→&nbsp;<b>$0.0053</b></td></tr>
+<tr><td>Look-ups on 16 real sites</td><td align="right"><b>57%</b></td><td align="center">32/32&nbsp;→&nbsp;<b>31/32</b></td><td align="center">2.1&nbsp;M&nbsp;→&nbsp;<b>706&nbsp;K</b></td><td align="center">$0.093&nbsp;→&nbsp;<b>$0.040</b></td></tr>
+<tr><td>Calculators on real sites</td><td align="right"><b>54%</b></td><td align="center">3/3&nbsp;→&nbsp;<b>3/3</b></td><td align="center">310&nbsp;K&nbsp;→&nbsp;<b>117&nbsp;K</b></td><td align="center">$0.015&nbsp;→&nbsp;<b>$0.0070</b></td></tr>
+<tr><td>Clicking in test pages, per task</td><td align="right"><b>80%</b></td><td align="center">12/12&nbsp;→&nbsp;<b>12/12</b></td><td align="center">288&nbsp;K&nbsp;→&nbsp;<b>34&nbsp;K</b></td><td align="center">$0.010&nbsp;→&nbsp;<b>$0.0021</b></td></tr>
+<tr><td>Planted bugs in web apps</td><td align="right"><b>20%</b></td><td align="center">24/48&nbsp;→&nbsp;<b>28/48</b></td><td align="center">9.3&nbsp;M&nbsp;→&nbsp;<b>6.0&nbsp;M</b></td><td align="center">$0.223&nbsp;→&nbsp;<b>$0.180</b></td></tr>
+<tr><th colspan="5" align="left">Apps</th></tr>
+<tr><td>Explorer, Excel, Word, PowerPoint</td><td align="right"><b>28%</b></td><td align="center">88/88&nbsp;→&nbsp;<b>88/88</b></td><td align="center">247&nbsp;K&nbsp;→&nbsp;<b>196&nbsp;K</b></td><td align="center">$0.017&nbsp;→&nbsp;<b>$0.012</b></td></tr>
+<tr><th colspan="5" align="left">Videos</th></tr>
+<tr><td>Captions in short videos</td><td align="right"><b>49%</b></td><td align="center">61/62&nbsp;→&nbsp;<b>61/62</b></td><td align="center">202&nbsp;K&nbsp;→&nbsp;<b>198&nbsp;K</b></td><td align="center">$0.028&nbsp;→&nbsp;<b>$0.014</b></td></tr>
+<tr><td>Question on a 5–24 min video</td><td align="right"><b>64%</b></td><td align="center">15/18&nbsp;→&nbsp;<b>17/18</b></td><td align="center">468&nbsp;K&nbsp;→&nbsp;<b>184&nbsp;K</b></td><td align="center">$0.069&nbsp;→&nbsp;<b>$0.025</b></td></tr>
+<tr><td>Question on a 90+ min video</td><td align="right"><b>79%</b></td><td align="center">11/20&nbsp;→&nbsp;<b>20/20</b></td><td align="center">1.01&nbsp;M&nbsp;→&nbsp;<b>230&nbsp;K</b></td><td align="center">$0.142&nbsp;→&nbsp;<b>$0.030</b></td></tr>
+<tr><td>Long chat about an 80+ min video</td><td align="right"><b>77%</b></td><td align="center">64.8/72&nbsp;→&nbsp;<b>66.8/72</b></td><td align="center">1.94&nbsp;M&nbsp;→&nbsp;<b>1.57&nbsp;M</b></td><td align="center">$0.44&nbsp;→&nbsp;<b>$0.10</b></td></tr>
+</tbody>
+</table>
 
 <sub>Measured with Claude Haiku 5.5 on the whole job, including everything the AI rereads and writes. "Screenshots" is our own computer-use style setup: the same AI
 gets a full picture at every step. For YouTube and long videos it gets pictures at even intervals with the subtitles, and for the long chats also the whole transcript.
