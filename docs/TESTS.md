@@ -20,6 +20,41 @@ these are the times of ChangeView's tools, not of a whole chat.
 - The answers stayed the same, apart from links that rotate on one website, one picture position, and which brief flashes were caught.
 - Text on test pages with 3,722 known words: 3,631 right and 63 wrong with sharp letters, against 3,628 and 53 with Tesseract alone. Blurry letters: no difference.
 
+## Compared with Playwright MCP
+
+ChangeView 0.15.1 in web mode against Microsoft's Playwright MCP 0.0.88, on 1 January 2027 with Claude Haiku 5.5. Both were connected directly, got the
+same task text and started on the same open page, and took turns. Scripts checked the answers and what was really done on the page.
+
+**Four new pages.** The pages were written without knowing which tools would be compared, and ChangeView was not changed afterwards. What would
+count as a win was written down first: at least as many right answers, and at least 20% cheaper.
+
+| Task, three runs each | Right: ChangeView | Right: Playwright | Tokens | Price | Saved | Time |
+|---|---|---|---|---|---|---|
+| Find four products in a shop and order them | 21/21 | 21/21 | 149 K against 602 K | $0.0091 against $0.0280 | 68% | 99 s against 102 s |
+| Follow a live auction whose messages vanish | 21/21 | 21/21 | 98 K against 400 K | $0.0056 against $0.0178 | 68% | 181 s against 263 s |
+| Fill in a form of four pages | 54/54 | 54/54 | 166 K against 584 K | $0.0085 against $0.0221 | 61% | 96 s against 97 s |
+| Answer five questions from a table of 62 invoices | 15/15 | 15/15 | 498 K against 692 K | $0.0282 against $0.0293 | 4% | 217 s against 206 s |
+| All four | 111/111 | 111/111 | 911 K against 2.28 M | $0.0514 against $0.0971 | 47% | 593 s against 669 s |
+
+- "Price" counts as if neither tool had anything saved at the AI provider when it started. As billed it was $0.0455 against $0.0799, 43% less.
+- ChangeView was cheaper in 10 of the 12 pairs of runs. Playwright was cheaper in two of the three rounds with the invoices, where it can read all pages of the
+  table with one small program.
+
+**An earlier set of tasks,** the same day, before a fix that is part of 0.15.1:
+
+| Task, three runs each | Right: ChangeView | Right: Playwright | Tokens | Price | Saved | Time |
+|---|---|---|---|---|---|---|
+| Booking a boat | 3/3 | 3/3 | 47 K against 176 K | $0.0044 against $0.0114 | 61% | 50 s against 43 s |
+| Refund desk, 30 requests in a row | 89/90 | 90/90 | 1.37 M against 2.96 M | $0.0372 against $0.0695 | 46% | 269 s against 219 s |
+| Reading a list of 30 links | 9/9 | 9/9 | 24 K against 71 K | $0.0034 against $0.0101 | 66% | 51 s against 23 s |
+| Following a parcel live | 13/18 | 18/18 | 46 K against 237 K | $0.0036 against $0.0115 | 69% | 154 s against 119 s |
+| All four | 114/120 | 120/120 | 1.49 M against 3.45 M | $0.0487 against $0.1025 | 53% | 525 s against 404 s |
+
+- ChangeView missed five parcel messages that came and went while it waited, and the AI decided one refund wrongly. With the fix, three more runs of each of the two tasks were
+  all right (18/18 and 90/90), for $0.0421 against Playwright's $0.0810 from before.
+
+The pages are test pages on one laptop, so real websites can come out differently.
+
 ## Early tests
 
 One run each unless stated, with Claude Haiku 5.5. "All tokens" counts everything the AI processed, including its thinking and

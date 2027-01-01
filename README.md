@@ -15,7 +15,7 @@ screenshot at every step. It sends the page or screen once, then only text and w
 
 ## Benchmarks
 
-Same task, same AI model. ChangeView used fewer tokens and cost less in every row below, and was as accurate or better in nine of them.
+Same task, same AI model. Compared with screenshots, ChangeView used fewer tokens and cost less in all ten kinds of task, and was as accurate or better in nine of them.
 
 <p>Each pair reads: screenshots → <b>ChangeView</b>.</p>
 <table>
@@ -43,6 +43,28 @@ Same task, same AI model. ChangeView used fewer tokens and cost less in every ro
 gets a full picture at every step. For YouTube and long videos it gets pictures at even intervals with the subtitles, and for the long chats also the whole transcript.
 Most rows are one or two runs per task. In these tests ChangeView took longer for bug finding, captions and questions about long videos. In fast games, and for describing how a drawing is made step by step, plain pictures did as well or better.
 [All benchmarks](docs/TESTS.md) has every test, the method and the versions.</sub>
+
+### Compared with Playwright MCP
+
+The same web tasks with Microsoft's [Playwright MCP](https://github.com/microsoft/playwright-mcp), which also gives the AI pages as text: the same right
+answers for about half the price.
+
+<p>Each pair reads: Playwright MCP → <b>ChangeView</b>.</p>
+<table>
+<thead>
+<tr><th align="left">Task</th><th align="right">Saved on price</th><th align="center">Right answers</th><th align="center">Tokens</th><th align="center">Price</th></tr>
+</thead>
+<tbody>
+<tr><td>Find four products in a shop and order them</td><td align="right"><b>68%</b></td><td align="center">21/21&nbsp;→&nbsp;<b>21/21</b></td><td align="center">602&nbsp;K&nbsp;→&nbsp;<b>149&nbsp;K</b></td><td align="center">$0.0280&nbsp;→&nbsp;<b>$0.0091</b></td></tr>
+<tr><td>Follow a live auction whose messages vanish</td><td align="right"><b>68%</b></td><td align="center">21/21&nbsp;→&nbsp;<b>21/21</b></td><td align="center">400&nbsp;K&nbsp;→&nbsp;<b>98&nbsp;K</b></td><td align="center">$0.0178&nbsp;→&nbsp;<b>$0.0056</b></td></tr>
+<tr><td>Fill in a form of four pages</td><td align="right"><b>61%</b></td><td align="center">54/54&nbsp;→&nbsp;<b>54/54</b></td><td align="center">584&nbsp;K&nbsp;→&nbsp;<b>166&nbsp;K</b></td><td align="center">$0.0221&nbsp;→&nbsp;<b>$0.0085</b></td></tr>
+<tr><td>Answer five questions from a table of 62 invoices</td><td align="right"><b>4%</b></td><td align="center">15/15&nbsp;→&nbsp;<b>15/15</b></td><td align="center">692&nbsp;K&nbsp;→&nbsp;<b>498&nbsp;K</b></td><td align="center">$0.0293&nbsp;→&nbsp;<b>$0.0282</b></td></tr>
+<tr><td><b>All four</b></td><td align="right"><b>47%</b></td><td align="center">111/111&nbsp;→&nbsp;<b>111/111</b></td><td align="center">2.28&nbsp;M&nbsp;→&nbsp;<b>911&nbsp;K</b></td><td align="center">$0.0971&nbsp;→&nbsp;<b>$0.0514</b></td></tr>
+</tbody>
+</table>
+
+<sub>Claude Haiku 5.5, three runs per task and tool on test pages, ChangeView 0.15.1 and Playwright MCP 0.0.88. On large tables both cost about the same.
+[Method, and an earlier set of tasks](docs/TESTS.md#compared-with-playwright-mcp).</sub>
 
 ## Features
 
