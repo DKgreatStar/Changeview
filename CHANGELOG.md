@@ -13,6 +13,8 @@ Fixes problems found by installing and testing 0.15.0 on a second computer. Upda
 - Linked words stay in their sentence when a page is read, for example "created by [Guido van Rossum] at [CWI]".
 - A link that goes on in the next line is no longer left out.
 - Web mode can go back a page: the key alt+left now works.
+- Messages that come and go while the AI waits in web mode, such as the steps of a parcel, are now named. One wait can take 20 seconds instead of 10,
+  and the answer says when it was cut short.
 - When parts of a long page are left out above the lines listed, the answer says so.
 - Short YouTube videos keep their subtitles.
 - Something that only disappears from a video or screen is told in words instead of an empty picture.

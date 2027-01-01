@@ -216,6 +216,42 @@ def until_still(link, most: float, quiet: float = 0.4) -> bool:
     return False
 
 
+# While the AI waits, messages can come and go that no later look would find. The page notes them, for at most 90 seconds.
+# Only text that shows is noted, never what is typed into a field. A clock is left out: many texts that differ only in their numbers
+NOTE = r"""(() => { const K = Symbol.for('changeview notes'), w = window; if (w[K]) return; const plain = t => (t || '').replace(/\s+/g, ' ').trim(), fits = t => t.length > 1 && t.length <= 160;
+  const lines = () => new Set((document.body?.innerText || '').split('\n').map(plain)), st = w[K] = {was: [...lines()].filter(fits), came: new Set(), lines, began: performance.now(), spent: 0};
+  const add = n => { let e = n.nodeType === 1 ? n : n.parentElement; if (!e || e.closest('input,textarea,select,script,style,noscript,[contenteditable]')) return;
+    while (e.parentElement && e !== document.body && getComputedStyle(e).display.startsWith('inline')) e = e.parentElement;
+    if (e === document.body || (e.textContent || '').length > 400 || !e.checkVisibility({opacityProperty: true, visibilityProperty: true})) return;
+    for (const t of (e.innerText || '').split('\n').map(plain)) if (fits(t)) st.came.add(t); };
+  const look = new MutationObserver(all => { const t = performance.now(); if (t - st.began > 90000 || st.spent > 500 || st.came.size > 300) return look.disconnect();
+    const some = new Set(); for (const m of all) { some.add(m.target); for (const n of m.addedNodes) some.add(n); if (some.size > 60) break; } some.forEach(add); st.spent += performance.now() - t; });
+  look.observe(document.documentElement, {subtree: true, childList: true, characterData: true, attributes: true, attributeFilter: ['class', 'style', 'hidden']}); st.off = () => { look.disconnect(); delete w[K]; }; })()"""
+NOTED = r"""(() => { const st = window[Symbol.for('changeview notes')]; if (!st) return null; const now = st.lines(), gone = t => !now.has(t); let came = [...st.came].filter(gone);
+  came = came.filter((t, i) => !came.some((o, j) => j > i && o.startsWith(t)) && ![...now].some(o => o.startsWith(t)));
+  const like = t => t.replace(/\d+/g, '0'), many = {}; came.forEach(t => many[like(t)] = (many[like(t)] || 0) + 1);
+  const got = {came: came.filter(t => many[like(t)] < 4), was: st.was.filter(t => gone(t) && !st.came.has(t))}; st.off(); return got; })()"""
+
+
+def came_and_went(link, known: set[str], go_on: bool) -> list[str]:
+    """What showed while the AI waited and is gone again. `known` is what it was already told."""
+    try:
+        got = link._run(NOTED)
+        if go_on:                              # also what comes while the AI thinks about its next step
+            link._run(NOTE)
+    except (LinkLost, NoAnswer):
+        raise
+    except BrowserProblem:                     # the next page is just coming
+        return []
+    if not got:
+        return []
+    before = [t for t in got["was"] if t not in known]
+    texts = (before if len(before) <= 3 else []) + got["came"]
+    if not texts:
+        return []
+    return ["Came and went meanwhile: " + "; ".join(f'"{t}"' for t in texts[:10]) + (f" and {len(texts) - 10} more" if len(texts) > 10 else "")]
+
+
 def until_text(link, wanted: str, most: float) -> None:
     began = time.monotonic()
     while not ask_again(link, f"{HAS_TEXT}({json.dumps(wanted)})"):

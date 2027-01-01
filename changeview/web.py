@@ -28,7 +28,7 @@ from .config import Config
 from .fitting import fit, fits, passage, words_of
 from .control import Hands
 from .mcp_server import ACTS, MARK, READS, Answer, LiveView, cut, own_folder, perform, tell_outcome, to_picture, to_words
-from .page import CAN_TYPE, number_all, fill, find, read_page, until_still, until_text
+from .page import CAN_TYPE, NOTE, ask_again, came_and_went, number_all, fill, find, read_page, until_still, until_text
 from .tokens import image_tokens
 from .whole_map import Overview, gray
 
@@ -61,6 +61,7 @@ MOST_KEPT = 200         # pictures of one tab on disk
 MOST_PICTURES = 3       # sent without being asked for, in one look
 MOST_PAGES = 4          # pages kept in mind, so that coming back to one sends only what is different there
 MOST_FRUITLESS = 4      # answers in a row without anything new, before saying so
+LONGEST_WAIT = 20.0     # seconds
 MOST_ACTING = 35.0      # seconds for all steps of one call: apps give up on slow tools
 NAMELESS = re.compile(r"unnamed \d+$")
 
@@ -141,9 +142,10 @@ class WebHands(Hands):
                     break
                 continue
             if step.do == "wait":              # a wait belongs to the action before it
+                ask_again(link, NOTE)
                 if step.text:
                     try:
-                        until_text(link, step.text, min(20.0, step.amount) if step.amount > 0 else 10.0)
+                        until_text(link, step.text, min(LONGEST_WAIT, step.amount) if step.amount > 0 else 10.0)
                     except (LinkLost, NoAnswer):
                         raise
                     except BrowserProblem as problem:
@@ -151,7 +153,9 @@ class WebHands(Hands):
                         notes.append(f"STOPPED at wait: {problem}. Everything before it was done" + (f", the {left} steps after it were not" if left else ""))
                         break
                 elif step.amount > 0:
-                    link.listen(min(10.0, step.amount))
+                    link.listen(min(LONGEST_WAIT, step.amount))
+                    if step.amount > LONGEST_WAIT:
+                        notes.append(f"waited only {LONGEST_WAIT:.0f} seconds, the longest for one wait")
                 else:
                     until_still(link, 10.0)
                 continue
@@ -616,6 +620,10 @@ class PageView:
             answer.append("Nothing else changed." if only_set and not areas else "Everything else on the page is as it was.")
         return answer
 
+    def texts(self) -> set[str]:
+        """What the AI was told is on the page."""
+        return {k[1] for k in self.told}
+
     @staticmethod
     def redrawn(before, a, image, b, scale) -> bool:
         """Whether a drawing itself changed, and did not only scroll along with the page. Compared where both looks show it."""
@@ -712,12 +720,13 @@ def build_web_server(browser_port: int = browser.PORT, config: Config | None = N
         find: Find = [],
     ) -> Answer:
         """Read a browser tab: all of it the first time, later only what changed. Not needed after act_in_tab."""
-        found = pick(tab)
+        found, meanwhile = pick(tab), []
         try:
             with browser.TabLink(found, browser_port) as link:
                 def read() -> tuple:
                     image = link.picture()
                     page = read_page(link, image.shape[1], scale_of(image))
+                    meanwhile[:] = came_and_went(link, tab_view.view.texts() if tab_view.view else set(), False) or meanwhile
                     return image, page, checks and checks.measure(link, image, scale_of(image), page, notebook)
                 link.checking = checking
                 (image, page, measured), now = link.on_one_site(read)
@@ -726,7 +735,7 @@ def build_web_server(browser_port: int = browser.PORT, config: Config | None = N
         answer = tab_view.tell(found.id, image, page, start_over or bool(find), find=find)
         if notebook:
             answer = checks.shorter(answer) + notebook.add(measured)
-        return tab_view.on_site(found.id, now, looked=True) + answer
+        return tab_view.on_site(found.id, now, looked=True) + meanwhile + answer
 
     @server.tool(annotations=ACTS, structured_output=False)
     def act_in_tab(
@@ -743,13 +752,15 @@ def build_web_server(browser_port: int = browser.PORT, config: Config | None = N
         """Do steps in a browser tab and get what they changed, also what showed only briefly and errors of the page."""
         found = pick(tab)
         before, scale = tab_view.seen(found.id, "tab", "look_at_tab")
-        view, width = tab_view.view, before.shape[1]
+        view, width, meanwhile = tab_view.view, before.shape[1], []
 
         def work(link: browser.TabLink):
             if moving:                         # it never stands still, so there is nothing to wait for
                 return steps_in(link)
             with calm.watched(link):
-                return steps_in(link)
+                done = steps_in(link)
+                meanwhile[:] = came_and_went(link, view.texts(), any(s.do == "wait" for s in steps))
+                return done
 
         def steps_in(link: browser.TabLink):
             if notebook:
@@ -796,7 +807,7 @@ def build_web_server(browser_port: int = browser.PORT, config: Config | None = N
         boxes, tabs, errors = extra
         kinds = [e for e in errors if (kind := (found.id, re.sub(r"\d+", "0", e)[:90])) not in heard and not heard.add(kind)]
         kinds = [e[:180] for e in kinds[:3]] + ([f"and {len(kinds) - 3} more"] if len(kinds) > 3 else [])
-        answer = one_line(tell_outcome(outcome, (boxes, tabs, kinds), scale, brief)) + site
+        answer = one_line(tell_outcome(outcome, (boxes, tabs, kinds), scale, brief)) + site + meanwhile
         for _, whole_map in hands.overviews:
             kept = view.keep(whole_map.whole)
             view.scales[kept] = whole_map.scale

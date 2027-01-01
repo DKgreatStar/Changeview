@@ -359,3 +359,22 @@ def test_alt_and_left_goes_back(site):
                   act({"do": "key", "text": "alt+left"}))
     assert "404" in broken[1] and not back[0] and 'heading "Bookings"' in back[1], (broken[1], back[1])
     assert "no-such-page" not in page(site, "location.href")
+
+
+def test_what_came_and_went_during_a_wait_is_told(site):
+    """A status page names each step for a moment. The AI hears about all of them, also those between two waits, but not about each tick of a clock."""
+    page_now = """document.body.innerHTML = '<p>Status: <b id=s>received</b></p><p>Updated <i id=c>0</i> s ago</p><input aria-label=Note id=f>';
+        const all = ['sorted', 'held, address unreadable', 'label replaced', 'out for delivery', 'delivered']; let k = 0, c = 0;
+        setInterval(() => { document.getElementById('c').textContent = ++c; document.getElementById('f').value = 'typed ' + c; }, 300);
+        setInterval(() => { if (k < all.length) document.getElementById('s').textContent = all[k++]; }, 1500); 1"""
+    told = use(site, LOOK, lambda: page(site, page_now), LOOK, act({"do": "wait", "amount": 4}), lambda: time.sleep(2.5), act({"do": "wait", "amount": 2}), LOOK)
+    words = "\n".join(a[1] for a in told[2:] if isinstance(a, tuple))
+    for status in ("sorted", "held, address unreadable", "label replaced", "out for delivery", "delivered"):
+        assert f'"Status: {status}"' in words, status
+    assert words.count("Updated") < 8 and "Came and went" in words
+    assert not any("typed" in line for line in words.splitlines() if line.startswith("Came and went"))
+
+
+def test_a_wait_that_was_cut_short_says_so(site, monkeypatch):
+    monkeypatch.setattr(web, "LONGEST_WAIT", 1.0)
+    assert "waited only 1 seconds" in use(site, LOOK, act({"do": "wait", "amount": 30}))[1][1]
