@@ -2,7 +2,7 @@
 
 All notable changes to ChangeView. The newest version is at the top.
 
-## 0.15.1 (31 December 2026)
+## 0.15.1 (1 January 2027)
 
 Fixes problems found by installing and testing 0.15.0 on a second computer. Updating is recommended.
 
