@@ -21,6 +21,8 @@ from changeview.report import write_report
 from changeview.textreader import TextReader
 from changeview.tokens import image_tokens
 
+import needs
+
 FPS = 8
 W, H = 1920, 1080
 needs_reader = pytest.mark.skipif(not TextReader().available, reason="Tesseract is not installed")
@@ -254,6 +256,7 @@ def session_folder(tmp_path_factory):
     return folder / "s"
 
 
+@needs.ffmpeg
 def test_session_from_video(session_folder):
     session = Session.load(session_folder)
     assert [e.kind for e in session.events] == ["full", "crop", "full"]      # ends with a whole picture
@@ -263,6 +266,7 @@ def test_session_from_video(session_folder):
     assert "ChangeView" in write_report(session_folder).read_text(encoding="utf-8")
 
 
+@needs.ffmpeg
 @needs_reader
 def test_text_is_read_and_searchable(session_folder):
     session = Session.load(session_folder)
@@ -275,6 +279,7 @@ def test_text_is_read_and_searchable(session_folder):
     store.close()
 
 
+@needs.ffmpeg
 def test_backup_returns_the_right_moment(session_folder):
     store = BackupStore(session_folder / "backup")
     before, after = store.frame_at(3.5), store.frame_at(4.5)
@@ -296,6 +301,7 @@ class Script:
         return Reply("done")
 
 
+@needs.ffmpeg
 def test_zoom_gives_full_resolution_from_small_coordinates(session_folder):
     model = Script([("zoom", {"seconds": 5, "x": 625, "y": 100, "width": 275, "height": 50}),
                     ("zoom", {"seconds": 5, "x": 1, "y": 1, "width": 0, "height": 5}),
@@ -396,6 +402,7 @@ def server():
     web.shutdown()
 
 
+@needs.ffmpeg
 @pytest.mark.parametrize("provider,package,key", [("claude", "anthropic", "ANTHROPIC_API_KEY"),
                                                   ("openai", "openai", "OPENAI_API_KEY")])
 def test_provider_round_trip(provider, package, key, server, session_folder, monkeypatch):

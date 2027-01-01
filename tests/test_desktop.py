@@ -119,6 +119,18 @@ def test_zoom_shows_the_original_pixels(desk):
     assert np.abs(small[1][0][:80, :200].astype(int) - want[:80, :200]).max() <= 3
 
 
+def test_zoom_of_an_old_picture_says_when_a_newer_one_differs(desk):
+    def change(image):
+        put(image, "New note", 1500, 1000)
+    def all_of_it(number):
+        return ("zoom", dict(picture=number, x=0, y=0, width=100_000, height=100_000))
+    first, before, part, after, new, corner = desk.run(
+        LOOK, all_of_it(1), change, LOOK, all_of_it(1), all_of_it(2), ("zoom", dict(picture=1, x=0, y=0, width=120, height=30)))
+    assert "newer" not in before[0][0]
+    assert after[0][0].startswith("Picture 2 is newer and shows this area differently. Close-up of picture 1,")
+    assert "newer" not in new[0][0] and "newer" not in corner[0][0]
+
+
 def test_many_small_changes_end_in_one_fresh_picture(desk):
     steps = []
     for i in range(12):

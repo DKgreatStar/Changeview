@@ -42,7 +42,7 @@ def build_video_server(folders: list[str] | None = None, sessions: str | None = 
     parts: dict = {"lean": {"letters": 500, "screen_room": 1200}}
     build_server(folders, sessions=sessions, config=config, allow_browser=True, browser_port=browser_port, parts=parts)
     server = MCPServer("changeview-video", instructions=INSTRUCTIONS, version=__version__, log_level="WARNING")
-    opened: dict[str, str] = {}                # address of a page, or a file: name of its recording
+    opened: dict[str, str] = {}                # code of a page, or a file: name of its recording
     titles: dict[str, str] = {}                # name of a recording: title of its page, or its file
 
     def which(video: str) -> str:
@@ -94,7 +94,7 @@ def build_video_server(folders: list[str] | None = None, sessions: str | None = 
         else:
             try:
                 found = browser.find_tab(video, browser_port)
-                address, title = found.address, found.title
+                address, title = found.page or found.address, found.title
             except browser.BrowserProblem as problem:
                 raise ToolError(renamed(str(problem))) from problem
             if address in opened:

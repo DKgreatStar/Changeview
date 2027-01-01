@@ -236,6 +236,10 @@ class Pipeline:
         for box in boxes:
             x, y, w, h = box
             crop, before = (im[y:y + h, x:x + w] for im in (frame.image, self.detector.reference))
+            if exact.emptied(crop, before):           # a few words say it, a picture of nothing costs more
+                self._add(frame.t, "crop", f"Now at {place(box)}: gone, now empty", None, box)
+                self.session.events[-1].placed = True
+                continue
             if style == "text":
                 now, sure = exact.words_of(self.reader, crop)
                 was, sure_before = exact.words_of(self.reader, before)

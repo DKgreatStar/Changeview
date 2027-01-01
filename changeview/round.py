@@ -14,8 +14,8 @@ from .web import WebStep
 
 MOST_CHOICES, MOST_CONTROLS, MOST_LINE, MOST_ITEM = 8, 14, 230, 70
 HARMLESS = "(() => {" + TOOLS + r"""
-  const word = e => tidy([e.getAttribute('aria-label'), e.labels && e.labels[0] && e.labels[0].textContent, e.placeholder, e.name, e.id].filter(Boolean)[0]).slice(0, 60);
-  const looks = e => /search|find|filter|query/i.test([e.type, e.name, e.id, e.placeholder, e.getAttribute('aria-label'), e.labels && e.labels[0] && e.labels[0].textContent, e.getAttribute('role')].join(' '));
+  const word = e => tidy([e.getAttribute('aria-label'), worded(e.labels?.[0], 'textContent'), e.placeholder, e.name, e.id].filter(Boolean)[0]).slice(0, 60);
+  const looks = e => /search|find|filter|query/i.test([e.type, e.name, e.id, e.placeholder, e.getAttribute('aria-label'), worded(e.labels?.[0], 'textContent'), e.getAttribute('role')].join(' '));
   const ok = e => { const b = e.getBoundingClientRect(); return !e.disabled && !e.readOnly && b.width > 0 && b.height > 0 && seen(e); };
   const inForm = e => { const d = e.closest('dialog,[role=dialog]'); if (d) return true; const f = e.closest('form'); if (!f) return false;
     const other = [...f.querySelectorAll('input,textarea')].filter(x => !/^(hidden|submit|button|checkbox|radio|search|range)$/.test(x.type) && !looks(x)); return other.length > 0 || f.method === 'post'; };
@@ -73,7 +73,7 @@ def automatic_round(hands) -> list[str]:
             raise BrowserProblem(elsewhere)
         facts = [str(f) for f in getattr(said, "facts", [])]
         effect = short("; ".join([p for p in (getattr(said, "rest", str(said)), *facts) if p]))
-        return "; ".join(p for p in (effect, first_of(hands.look_over(False)["lists"].get(main))) if p) or "nothing is listed"
+        return "; ".join(p for p in (effect, first_of(hands.look_over(False)["lists"].get(main))) if p) or ("no change was seen" if main is None else "nothing is listed")
 
     def back(item: dict) -> None:
         put(item, item["now"])

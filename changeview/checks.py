@@ -55,6 +55,8 @@ TOOLS = DEEP + r"""
   const clip = e => { let {left, top, right, bottom} = e.getBoundingClientRect(); for (let p = up(e); p && p !== document.body && p !== document.documentElement; p = up(p)) { const s = getComputedStyle(p); if (s.overflowX === 'visible') continue;
     const r = p.getBoundingClientRect(); left = Math.max(left, r.left); top = Math.max(top, r.top); right = Math.min(right, r.right); bottom = Math.min(bottom, r.bottom); } return {left, top, right, bottom, width: right - left, height: bottom - top}; };
   const seen = e => !e.checkVisibility || e.checkVisibility({opacityProperty: true, visibilityProperty: true});
+  // A label may stand around its field: the choices of a list and what is written in a text box are no part of its name
+  const worded = (l, read = 'innerText') => { if (!l?.querySelector('select,textarea')) return l?.[read]; const c = l.cloneNode(true); for (const x of c.querySelectorAll('select,textarea')) x.remove(); return c.textContent; };
   const quote = s => '"' + s.replace(/"/g, '\u201d') + '"', letters = t => /[\p{L}\p{N}].*[\p{L}\p{N}]/u.test(t);
   SECRET
 """.replace("CONTROLS", CONTROLS).replace("MARKED", MARKED).replace("SECRET", SECRET)
@@ -93,7 +95,7 @@ WHO = "((x, y, named) => {" + TOOLS + r"""
   const around = []; for (let p = e; p; p = up(p)) if (p[own] !== undefined) around.push(p[own]);
   const got = {around, n: around[0] ?? 0, tag: tag(e), type: e.type || '', role: e.getAttribute('role') || '', control: e.matches(MORE), text: (tidy(said(e)) || tidy(e.getAttribute('aria-label')) || (/^(submit|button)$/.test(e.type) ? tidy(e.value) : '')).slice(0, 80), secret: 'value' in e && secretly(e)};
   // Only what calls itself a search is taken for one
-  got.search = e.type === 'search' || got.role === 'searchbox' || !!e.closest('[role=search],search') || SEARCHES.test([e.name, e.id, e.placeholder, e.title, e.getAttribute('aria-label'), e.labels?.[0]?.innerText].map(s => tidy(s).replace(/([a-z])([A-Z])/g, '$1 $2').replace(/[_-]/g, ' ')).join(' | '));
+  got.search = e.type === 'search' || got.role === 'searchbox' || !!e.closest('[role=search],search') || SEARCHES.test([e.name, e.id, e.placeholder, e.title, e.getAttribute('aria-label'), worded(e.labels?.[0])].map(s => tidy(s).replace(/([a-z])([A-Z])/g, '$1 $2').replace(/[_-]/g, ' ')).join(' | '));
   // What the code says of it, to tell a star that was filled from a button that only shows it was pressed
   let code = e.outerHTML.slice(0, 4000); for (let p = up(e), k = 0; p && k < 3; p = up(p), k++) code += '|' + cls(p); got.code = [...code].reduce((h, c) => (h * 31 + c.codePointAt(0)) | 0, 7) || 1; const was = document.activeElement;
   if (was && was !== document.body && was !== e) { const r = was.getBoundingClientRect(); got.lit = [r.left, r.top, r.width, r.height]; }
@@ -129,7 +131,7 @@ SURVEY = "(full => {" + TOOLS + INK + r"""
   let quit = null; const limits = [];
   for (const e of all) if (!quit && !off_(e) && GIVE_UP.test(label(e).replace(/[^\p{L} ]/gu, '').trim())) for (let p = up(e), k = 0; p && p !== document.body && k < 5 && !quit; p = up(p), k++) { const box = [...p.querySelectorAll(EDIT)].filter(f => stand(f) && !f.disabled && !f.readOnly); if (box.length) quit = {n: number(e), name: label(e), fields: box.slice(0, 40).map(number)}; if (p.matches('form,dialog,[role=dialog]')) break; }
   for (const e of all) { if (!/^(INPUT|TEXTAREA)$/.test(tag(e)) || e.disabled || e.readOnly || /^(checkbox|radio|range|color|file|submit|button|reset|image|search|password)$/.test(e.type)) continue; const l = e.labels?.[0], about = (e.getAttribute('aria-describedby') || '').split(' ').map(i => i && document.getElementById(i)).filter(Boolean).map(d => tidy(d.innerText)).join(' ');
-    const name = (tidy(e.getAttribute('aria-label')) || tidy(l && l.innerText) || tidy(e.placeholder) || tidy(e.name)).slice(0, 40), hint = (tidy(l && l.innerText) + ' ' + about + ' ' + tidy(e.placeholder)).slice(0, 300), dated = /^(date|time|month|week|datetime-local)$/.test(e.type);
+    const name = (tidy(e.getAttribute('aria-label')) || tidy(worded(l)) || tidy(e.placeholder) || tidy(e.name)).slice(0, 40), hint = (tidy(worded(l)) + ' ' + about + ' ' + tidy(e.placeholder)).slice(0, 300), dated = /^(date|time|month|week|datetime-local)$/.test(e.type);
     const said_ = hint.match(/(\d+)\s*(?:to|-|–|bis|à|a)\s*(\d+)(?![\d.,/-])/), size = hint.match(/(\d+)[ -]?(?:digits?|characters?|letters?|numbers|zeichen|ziffern|stellen|chiffres|caract)/i), sample = /^[\dXx#•_][\dXx#•_ /.-]*$/.test(e.placeholder || '') ? e.placeholder.replace(/[^\dXx#•_]/g, '').length : 0;
     const numeric = e.type === 'number' || /^(numeric|decimal|tel)$/.test(e.inputMode) || e.type === 'tel' || /^(cc-(number|csc|exp.*)|postal-code|tel.*)$/.test(e.autocomplete) || !!sample || /\bdigits?\b/i.test(hint) || !dated && e.type !== 'email' && !/address|name/i.test(name) && /(^|[^\p{L}])(number|nummer|quantity|qty|anzahl|age|amount|phone|telephone|cvc|cvv|pin|zip( code)?|plz|guests|people|persons|adults|children|seats|tickets|nights|copies)($|[^\p{L}])/iu.test(name);
     const mail = e.type === 'email' || /e-?mail/i.test(name); if (!name || !(numeric || mail || dated && (e.min || e.max) || said_ || size)) continue;

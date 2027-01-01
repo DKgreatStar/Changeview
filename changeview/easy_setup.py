@@ -21,6 +21,7 @@ from dataclasses import dataclass
 from pathlib import Path
 
 APPS = {"claude-desktop": "Claude Desktop", "claude-code": "Claude Code", "cursor": "Cursor"}
+BY_SETUP = ("changeview", "changeview-web", "changeview-video")       # what `entries` can add
 ENTRY_NAMES = ("changeview", "changeview-web", "changeview-desktop", "changeview-video")
 PACKAGES = {"numpy": "numpy", "cv2": "opencv-python-headless", "pytesseract": "pytesseract", "mss": "mss",
             "mcp": "mcp"}
@@ -168,8 +169,10 @@ def entries(use: str, python: str, app: str) -> dict:
     return {name: {**kind, "command": python, "args": args} for name, args in wanted.items()}
 
 
-def with_entries(data: dict, wanted: dict) -> dict:
-    servers = dict(data.get("mcpServers", {}))
+def with_entries(data: dict, wanted: dict, keep: bool = False) -> dict:
+    """Exactly what was chosen: an entry of an earlier, wider choice goes, so that web pages are really off again.
+    `keep` is for an update without questions, where nobody chose less."""
+    servers = {n: e for n, e in data.get("mcpServers", {}).items() if keep or n in wanted or n not in BY_SETUP}
     for name, entry in wanted.items():
         old = servers.get(name)
         # Extras someone added, such as "env", stay. Command and options are replaced.
@@ -183,7 +186,7 @@ def without_entries(data: dict) -> dict:
     return {**data, "mcpServers": {n: e for n, e in data["mcpServers"].items() if n not in ENTRY_NAMES}}
 
 
-def plan(app: App, wanted: dict | None) -> list[tuple[Path, dict]]:
+def plan(app: App, wanted: dict | None, keep: bool = False) -> list[tuple[Path, dict]]:
     """(file, new contents) for every file of this app that would change. `wanted` is None to take out."""
     read = {path: read_settings(path) for path in app.files}
     changes = []
@@ -195,7 +198,7 @@ def plan(app: App, wanted: dict | None) -> list[tuple[Path, dict]]:
         else:
             # A copy that does not exist yet starts as the other one, so that nothing in it gets hidden
             start = data if data is not None else next((d for d in read.values() if d is not None), {})
-            new = with_entries(start, wanted)
+            new = with_entries(start, wanted, keep)
         if new != data:
             changes.append((path, new))
     return changes
@@ -229,7 +232,7 @@ def found_programs() -> dict[str, bool]:
 
 NEEDS = {
     "tesseract": ("Tesseract", "reads captions and blurry text in videos",
-                  "Everything else works; searching for words and reading captions do not."),
+                  "Everything else works, and Windows itself reads sharp text."),
     "ffmpeg": ("ffmpeg", "records your screen with 'changeview record'",
                "Opening and watching videos works without it."),
     "browser": ("Chrome, Edge or Brave", "lets the AI use web pages",
@@ -309,11 +312,11 @@ def choose_use(use: str | None, yes: bool, ask, say) -> str | None:
     return use
 
 
-def change_app(app: App, wanted: dict | None, yes: bool, dry_run: bool, ask, say) -> str:
+def change_app(app: App, wanted: dict | None, yes: bool, dry_run: bool, ask, say, keep: bool = False) -> str:
     """One app. Returns 'changed', 'same', 'skipped' or 'problem'."""
     say(f"\n{app.title}")
     try:
-        changes = plan(app, wanted)
+        changes = plan(app, wanted, keep)
     except SettingsProblem as problem:
         say(f"  Left alone: its settings file {problem}.\n  File: {', '.join(map(str, app.files))}\n"
             "  Fix the file (or ask someone to), then run setup again.")
@@ -325,6 +328,9 @@ def change_app(app: App, wanted: dict | None, yes: bool, dry_run: bool, ask, say
         if wanted is None:
             say(f"  Will take ChangeView out of {path}")
         else:
+            gone = [n for n in BY_SETUP if not keep and n not in wanted and n in ((read_settings(path) or {}).get("mcpServers") or {})]
+            if gone:
+                say(f"  Will take {' and '.join(gone)} out, because you did not choose that now")
             say(f"  Will add {' and '.join(wanted)} to {path}\n"
                 f"  It runs: {next(iter(wanted.values()))['command']} -P -m changeview mcp")
     if dry_run:
@@ -334,9 +340,10 @@ def change_app(app: App, wanted: dict | None, yes: bool, dry_run: bool, ask, say
         say("  Skipped.")
         return "skipped"
     try:
-        for path, new in plan(app, wanted):    # read again: the app may have written meanwhile
+        for path, new in plan(app, wanted, keep):    # read again: the app may have written meanwhile
             kept = save(path, new)
-            say(f"  Done. A copy of the old file is at {kept}" if kept else "  Done. Made a new settings file.")
+            say(f"  Done. A copy of the old file is at {kept}\n"
+                "  It can hold keys of other apps, like the file itself. Delete it once everything works." if kept else "  Done. Made a new settings file.")
     except SettingsProblem as problem:
         say(f"  Left alone: its settings file {problem}.")
         return "problem"
@@ -379,13 +386,14 @@ def run(use: str | None = None, app: str | None = None, yes: bool = False, remov
         return 0 if remove else 1
     say("AI apps found: " + ", ".join(a.title for a in chosen if a.found) if any(a.found for a in chosen)
         else f"{chosen[0].title} was not found, so its settings file will be made new.")
+    keep = yes and use is None                 # nobody was asked, so nothing that works now is taken away
     if not remove:
         use = choose_use(use, yes, ask, say)
         if use is None:
             return 0
     if not dry_run:
         say("\nIf one of these apps is open, close it now, because it may overwrite changes to its settings.")
-    results = {a.title: change_app(a, None if remove else entries(use, python, a.key), yes, dry_run, ask, say)
+    results = {a.title: change_app(a, None if remove else entries(use, python, a.key), yes, dry_run, ask, say, keep)
                for a in chosen}
     ready = [title for title, result in results.items() if result in ("changed", "same")]
     if remove:

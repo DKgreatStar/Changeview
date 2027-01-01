@@ -20,6 +20,7 @@ from changeview.models import Reply
 from changeview.pipeline import list_words, name_rows, process
 from changeview.textreader import Line
 
+import needs
 from test_changeview import play, screen
 from test_mcp import folder, run  # noqa: F401  (folder is a fixture)
 
@@ -60,6 +61,7 @@ def encode(path, pictures, fps, options):
 
 
 # ---- time in recordings ------------------------------------------------------
+@needs.ffmpeg
 @pytest.mark.parametrize("name", VIDEOS)
 def test_times_and_zoom_are_right_in_every_kind_of_video(tmp_path, name):
     fps, options, real_time = VIDEOS[name]
@@ -78,6 +80,7 @@ def test_times_and_zoom_are_right_in_every_kind_of_video(tmp_path, name):
         assert number_of(frame.image) == showing
 
 
+@needs.ffmpeg
 def test_a_change_after_a_long_still_part_gets_the_right_time(tmp_path):
     before, after = np.full((360, 640, 3), 200, np.uint8), np.full((360, 640, 3), 20, np.uint8)
     encode(tmp_path / "v.mp4", [before] * 10 + [after] * 90, 30, SKIPS_STILL_FRAMES)
@@ -172,27 +175,28 @@ class Fixed:
         return Reply(self.text)
 
 
-def test_an_empty_summary_does_not_repeat_paid_requests(tmp_path, monkeypatch, capsys):
+def test_an_empty_summary_does_not_repeat_paid_requests(tmp_path):
     pictures = [p for i in range(30) for p in [screen(str(300 + i))] * 4]
     session = play(tmp_path, pictures, refresh_every_changes=5, image_token_budget=1500)
-    for text, code in (("", 1), ("A summary", 0)):
+    for text in ("", "A summary"):
         model = Fixed(text)
-        monkeypatch.setattr(models, "connect", lambda *_: model)
-        assert cli.main(["summarize", str(session.folder)]) == code
+        assistant = Assistant(session.folder, model)
+        try:
+            if text:
+                assert assistant.update_summary() and assistant.memory.summary == text
+            else:
+                with pytest.raises(Exception, match="empty summary"):
+                    assistant.update_summary()
+        finally:
+            assistant.close()
         assert model.asked == 1
-    assert "empty summary" in capsys.readouterr().err
 
 
-def test_answers_with_symbols_can_be_printed_anywhere(tmp_path):
-    session = play(tmp_path, [screen()] * 3)
-    code = ("import sys, changeview.cli as c, changeview.models as m\n"
-            "class A:\n def ask(self, *a, **k): return m.Reply('Total \\u2192 5')\n"
-            "m.connect = lambda *a: A()\n"
-            "sys.exit(c.main(['ask', sys.argv[1], 'q']))")
-    done = subprocess.run([sys.executable, "-c", code, str(session.folder)], capture_output=True,
-                          env={**__import__("os").environ, "PYTHONIOENCODING": "cp1252"},
-                          cwd=cli.__file__.rsplit("changeview", 1)[0])
-    assert done.returncode == 0 and b"Total" in done.stdout, done.stderr
+def test_no_command_asks_for_money():
+    """Only the research experiment can use a paid AI, and only with --yes."""
+    for gone in ("ask", "summarize"):
+        with pytest.raises(SystemExit):
+            cli.main([gone, "session"])
 
 
 def test_older_subtitle_files_can_be_read(tmp_path):
@@ -206,14 +210,16 @@ def test_older_subtitle_files_can_be_read(tmp_path):
 
 
 # ---- recording the screen ---------------------------------------------------------------------
+@needs.ffmpeg
 def test_recording_problems_are_explained(tmp_path, monkeypatch, capsys):
     assert cli.main(["record", str(tmp_path / "no" / "x.mp4"), "--seconds", "1"]) == 1
     monkeypatch.setattr(shutil, "which", lambda _: None)
     assert cli.main(["record", str(tmp_path / "x.mp4"), "--seconds", "1"]) == 1
-    errors = capsys.readouterr().err
-    assert "No such folder" in errors and "ffmpeg" in errors
+    said, errors = capsys.readouterr()
+    assert "No such folder" in errors and "ffmpeg" in errors and "Recording." not in said       # nothing is being recorded
 
 
+@needs.ffmpeg
 def test_slow_capturing_does_not_speed_up_the_recording(tmp_path, monkeypatch):
     from changeview import frames
 

@@ -21,9 +21,9 @@ import struct
 import subprocess
 import sys
 import time
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from pathlib import Path
-from urllib.parse import urlsplit
+from urllib.parse import parse_qs, urlsplit
 
 import cv2
 import numpy as np
@@ -99,6 +99,10 @@ SHOW_TRANSCRIPT = """(() => {
   return true;
 })()"""
 
+# The rows of that list as they are shown. A short video has only a few, and only here are they surely speech
+TRANSCRIPT_LINES = """[...document.querySelectorAll('ytd-transcript-segment-renderer, transcript-segment-view-model')]
+  .filter(row => row.checkVisibility()).map(row => row.innerText).join('\\n')"""
+
 # Where the site's own Skip button is, once it can be pressed
 # A look pauses the video, and that can hit an advert that is just starting. It would then never end
 ADVERT_GO = """(() => {
@@ -109,7 +113,7 @@ ADVERT_GO = """(() => {
 })()"""
 
 ADVERT_SKIP = """(() => {
-  if (!document.querySelector('.ad-showing')) return null;
+  if (!/(^|\\.)youtube\\.com$/.test(location.hostname) || !document.querySelector('.ad-showing')) return null;     // another site could dress up any button as this one
   for (const b of document.querySelectorAll('.ytp-skip-ad-button, .ytp-ad-skip-button-modern, .ytp-ad-skip-button')) {
     const r = b.getBoundingClientRect(), x = r.x + r.width / 2, y = r.y + r.height / 2;
     if (b.disabled || r.width < 8 || r.height < 8 || !b.checkVisibility({opacityProperty: true, visibilityProperty: true})) continue;
@@ -160,6 +164,7 @@ class Tab:
     id: str
     title: str
     address: str        # without the part after ?, which can hold private details
+    page: str = field(default="", repr=False)      # tells two videos at one address apart, without saying what is after the ?
 
     @property
     def short(self) -> str:
@@ -183,13 +188,31 @@ def list_tabs(port: int = PORT) -> list[Tab]:
                     or not re.fullmatch(r"[A-Za-z0-9-]+", str(item.get("id", ""))):
                 continue
             title = " ".join(html.unescape(str(item.get("title", ""))).split())[:120]
-            tabs.append(Tab(item["id"], title, f"{parts.scheme}://{parts.netloc.rpartition('@')[2]}{parts.path}"[:200]))
+            tabs.append(Tab(item["id"], title, f"{parts.scheme}://{parts.netloc.rpartition('@')[2]}{parts.path}"[:200], page_of(parts)))
         return tabs
     except (OSError, ValueError, AttributeError, TypeError, http.client.HTTPException) as problem:
         raise BrowserProblem(
             f"No browser is ready to connect on port {port}. The person can open one with "
             "`python -m changeview browser`, or start their automation browser with "
             f"--remote-debugging-port={port}.") from problem
+
+
+def page_of(parts) -> str:
+    """A code for the page: the same for a video opened at another second or from a playlist, another one for the next video."""
+    asked = parse_qs(parts.query)
+    which = f"v={asked['v'][0]}" if "v" in asked and (parts.hostname or "").endswith("youtube.com") else parts.query
+    return hashlib.sha256(f"{parts.netloc}{parts.path}?{which}".encode("utf-8", "replace")).hexdigest()
+
+
+def still_there(tab: Tab, port: int = PORT) -> bool:
+    """Whether the tab still shows the page it was found with, and not the next video."""
+    try:
+        now = next((t for t in list_tabs(port) if t.id == tab.id), None)
+    except BrowserProblem:
+        return True                            # no answer says nothing about the page
+    # Other sites may note the time of the video behind the ?, so there only the address counts
+    youtube = (urlsplit(tab.address).hostname or "").endswith("youtube.com")
+    return now is None or now.address == tab.address and (not youtube or now.page == tab.page)
 
 
 def find_tab(wanted: str = "", port: int = PORT) -> Tab:
@@ -483,7 +506,10 @@ class TabLink:
 
     def transcript(self, length: float | None = None) -> list[tuple[float, str]]:
         """What was said, if the page shows a transcript with times. The person or AI opens that panel."""
-        return find_transcript(self._run("document.body ? document.body.innerText.slice(0, 5000000) : ''", whole=True) or "", length)
+        said = find_transcript(self._run("document.body ? document.body.innerText.slice(0, 5000000) : ''", whole=True) or "", length)
+        if said or not length or length > FEW_LINES_UP_TO:     # a few lines of a long video are a list that is still loading
+            return said
+        return find_transcript(self._run(TRANSCRIPT_LINES, whole=True) or "", length, fewest=1)
 
     def show_transcript(self) -> bool | None:
         """Open the list of what is said. None when this site can have one but shows no button (yet)."""
@@ -557,7 +583,10 @@ def same_site(origin: str) -> list[str]:
     return [f"{k}://{h}" for k in dict.fromkeys((kind, "https")) for h in (bare, "www." + bare)]
 
 
-def find_transcript(text: str, length: float | None = None) -> list[tuple[float, str]]:
+FEW_LINES_UP_TO = 600          # seconds
+
+
+def find_transcript(text: str, length: float | None = None, fewest: int = 20) -> list[tuple[float, str]]:
     """The longest run of times that go up, with the words after each. Chapter lists are too sparse to count.
     Times past the video's `length` end a run: they are the lengths of other videos, listed right below it."""
     stamp = re.compile(r"(?:(\d{1,2}):)?(\d{1,2}):(\d{2})(?:\s+(\S.*))?")
@@ -584,7 +613,9 @@ def find_transcript(text: str, length: float | None = None) -> list[tuple[float,
             if best[place][0] - best[place - 1][0] > usual:
                 best = best[:place]
     best = [(t, tame(words)) for t, words in best]
-    return best if len(best) >= 20 and best[-1][0] - best[0][0] < 40 * len(best) else []
+    if len(best) < fewest or fewest > 1 and best[-1][0] - best[0][0] >= 40 * len(best):    # too few or too far apart
+        return []
+    return best
 
 
 def decode(data: str | None) -> np.ndarray:

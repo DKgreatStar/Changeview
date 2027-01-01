@@ -34,7 +34,8 @@ accounts in that window, and close it when you are done.
 
 The setup tells you if they are missing, and gives the line to type to get them.
 
-- **Tesseract** reads captions (words written over a video) and blurry text. Sharp text is read by Windows itself.
+- **Tesseract** reads captions (words written over a video) and blurry text. Everything else works without it: sharp text is read by
+  Windows itself, so you can search for words on screen too.
 - **ffmpeg** is only for recording your screen.
 
 ## If something goes wrong
@@ -48,9 +49,17 @@ The setup tells you if they are missing, and gives the line to type to get them.
 | "ChangeView did not answer within 45 seconds" | Start the setup file again. The first time can be slow while virus protection checks the new files |
 | The AI app does not mention ChangeView | Quit the app completely and open it again. Then start the setup file again and read its last lines |
 
+## Copies of your settings
+
+Before the setup changes an AI app's settings file, it puts a dated copy next to it (the name ends in `.backup-` and the date). Like the file itself, the
+copy can hold keys of other apps. Delete it once everything works.
+
 ## Update or remove
 
 - **Update or repair:** download the new ZIP and start its setup file. Or start the old one again.
+- **Turn web pages off again:** start the setup file and choose 2, *Videos, recordings and screenshots*. It takes the web part out.
+- **Use commands from the guide:** after the double-click setup, write `"%USERPROFILE%\.changeview\app\Scripts\python.exe" -P -m changeview` where
+  the guide says `python -P -m changeview`.
 - **Remove it from your AI apps:** quit them, open a terminal (Start menu, type `cmd`) and type
   `"%USERPROFILE%\.changeview\app\Scripts\python.exe" -P -m changeview setup --remove`
 - **Delete it completely:** after that, delete the folder `.changeview` in your home folder, and the folder you unpacked. The `.changeview`

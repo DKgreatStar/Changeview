@@ -65,3 +65,19 @@ def test_a_text_reader_that_fails_leaves_the_picture():
         def read_block(self, image):
             raise RuntimeError
     assert exact.words_of(Broken(), screen()[270:310, 1290:1600]) == ("", 0.0)
+
+
+def test_what_left_nothing_behind_is_told_in_words_not_as_a_blank_picture(tmp_path):
+    (event,) = crops(tmp_path, screen(state="Phone number is too short"), screen())
+    assert event.image is None and event.tokens == 0
+    assert "gone, now empty" in event.note and "x=" in event.note and event.t == 1.0
+
+
+def test_a_faint_mark_or_a_new_colour_is_still_a_picture(tmp_path):
+    faint = screen()
+    cv2.putText(faint, "draft", (200, 800), cv2.FONT_HERSHEY_SIMPLEX, 0.6, (244, 244, 244), 1, cv2.LINE_AA)
+    (event,) = crops(tmp_path, screen(state="Phone number is too short"), faint)
+    assert event.image
+    red = screen()
+    cv2.rectangle(red, (150, 760), (700, 840), (0, 0, 220), -1)
+    assert not exact.emptied(red[780:820, 200:600], screen(state="Saved")[780:820, 200:600])

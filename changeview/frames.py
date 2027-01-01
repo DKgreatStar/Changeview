@@ -142,8 +142,8 @@ def open_grabber():
     return mss.MSS() if hasattr(mss, "MSS") else mss.mss()
 
 
-def record_screen(out: Path, seconds: float, fps: int = 10, monitor: int = 1) -> None:
-    """Record the live screen to a video file. Needs `pip install mss` and ffmpeg."""
+def record_screen(out: Path, seconds: float, fps: int = 10, monitor: int = 1, started=lambda: None) -> None:
+    """Record the live screen to a video file. Needs `pip install mss` and ffmpeg. `started` is called once it really records."""
     ffmpeg = shutil.which("ffmpeg")
     if not ffmpeg or not Path(ffmpeg).is_absolute():
         raise RuntimeError("Recording needs ffmpeg, which was not found. Install it from "
@@ -161,6 +161,7 @@ def record_screen(out: Path, seconds: float, fps: int = 10, monitor: int = 1) ->
              "-s", f"{w}x{h}", "-r", str(fps), "-i", "-", "-c:v", "libx264",
              "-preset", "veryfast", "-crf", "20", "-pix_fmt", "yuv420p", str(out)],
             stdin=subprocess.PIPE)
+        started()
         start = time.perf_counter()
         total, written, stopped = max(1, int(seconds * fps)), 0, False
         try:

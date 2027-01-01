@@ -263,3 +263,28 @@ def test_check_notices_an_app_that_points_nowhere(home):
     said = []
     assert not selfcheck.check_apps(easy_setup.places("win32", home, env_for(home)), said.append)
     assert "no longer there" in said[0]
+
+
+def test_choosing_less_later_takes_the_rest_away(home):
+    """Videos only, chosen after web pages, left the web pages allowed (found 31 December 2026)."""
+    path = write(desktop_file(home), OTHERS)
+    setup(home, yes=True, use="both")
+    said = []
+    setup(home, said, yes=True, use="videos")
+    servers = json.loads(path.read_text())["mcpServers"]
+    assert "changeview" in servers and not {"changeview-web", "changeview-video"} & set(servers)
+    assert set(OTHERS["mcpServers"]) <= set(servers)
+    assert "changeview-web" in "\n".join(said)
+
+
+def test_an_entry_someone_added_by_hand_stays(home):
+    path = write(desktop_file(home), {"mcpServers": {"changeview-desktop": {"command": "python", "args": ["--desktop"]}}})
+    setup(home, yes=True, use="videos")
+    assert set(json.loads(path.read_text())["mcpServers"]) == {"changeview", "changeview-desktop"}
+
+
+def test_an_update_without_questions_takes_nothing_away(home):
+    path = write(desktop_file(home), OTHERS)
+    setup(home, yes=True, use="both")
+    setup(home, yes=True)
+    assert {"changeview", "changeview-web", "changeview-video"} <= set(json.loads(path.read_text())["mcpServers"])

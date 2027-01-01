@@ -48,6 +48,13 @@ def knows_english(command: str) -> bool:
 
 
 DEGREES = re.compile(r"\b(\d+(?:\.\d+)?)0([FC])\b")        # Windows takes the sign in 77°F for a zero
+# A dotted or slashed zero comes out as "@" or "Ø". Only repaired between digits of a code such as PX-4092: elsewhere both
+# signs can be meant, as in an e-mail address, "2@5.99" or a diameter such as 4Ø12
+CODE = re.compile(r"(?<!\S)[A-Za-z]{1,4}-\d[\d@Ø]*\d(?![^\s,;:.)\]]|\.\w)")
+
+
+def zeros(text: str) -> str:
+    return CODE.sub(lambda found: found.group().replace("@", "0").replace("Ø", "0"), text)
 
 
 def windows_reader():
@@ -177,7 +184,7 @@ class TextReader:
                 left, top = min(w[0] for w in words), min(w[1] for w in words)
                 right, bottom = max(w[0] + w[2] for w in words), max(w[1] + w[3] for w in words)
                 heights = sorted(w[3] for w in words)
-                lines.append(Line(DEGREES.sub(r"\1°\2", " ".join(w[4] for w in words)),
+                lines.append(Line(zeros(DEGREES.sub(r"\1°\2", " ".join(w[4] for w in words))),
                                   (round((left - 24) / scale), round((top - 24) / scale),
                                    round((right - left) / scale), round((bottom - top) / scale)),
                                   round(heights[len(heights) // 2] / scale)))

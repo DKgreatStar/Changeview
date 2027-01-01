@@ -15,7 +15,8 @@ See the estimated cost. This sends nothing:
 python -P -m changeview experiment --out results
 ```
 
-Run it for real by adding `--yes`. To start small, leave out the most expensive version:
+Run it for real by adding `--yes`. This uses your own AI key, and the AI company charges you for it. Install the packages it needs with
+`pip install ".[experiment]"` and put the key in `ANTHROPIC_API_KEY`, never in a file here. To start small, leave out the most expensive version:
 
 ```
 python -P -m changeview experiment --out pilot --conditions current,changes,refresh --yes

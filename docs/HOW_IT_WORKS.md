@@ -165,6 +165,7 @@ yet, animations and changes. As soon as nothing is left, the answer goes out. Pa
 
 **Two text readers.** Sharp pictures are read by the text reader that is part of Windows, which stays loaded and needs about a third of the time.
 Blurry ones go to Tesseract, which is better at them. `CHANGEVIEW_READER=tesseract` uses Tesseract for everything.
+In fonts whose zero has a dot or a line through it, such as the one of Windows Terminal, the Windows reader often gets zeros wrong. Zoom shows the picture itself.
 
 **Sort once.** The text of a finished recording is sorted the first time it is needed and kept beside it, so later questions start at once.
 

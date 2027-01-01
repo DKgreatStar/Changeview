@@ -2,6 +2,29 @@
 
 All notable changes to ChangeView. The newest version is at the top.
 
+## 0.15.1 (31 December 2026)
+
+Fixes problems found by installing and testing 0.15.0 on a second computer. Updating is recommended.
+
+- Video mode: when a tab moved on to another YouTube video, answers could still come from the one before. Each video is now kept apart, also when
+  the tab moves on while a video is still being read.
+- Card numbers and security codes are now also recognized by the name of a field and by the number in it, and left out of the text. Before, only fields
+  that a website marks as card fields were left out.
+- Linked words stay in their sentence when a page is read, for example "created by [Guido van Rossum] at [CWI]".
+- A link that goes on in the next line is no longer left out.
+- Web mode can go back a page: the key alt+left now works.
+- When parts of a long page are left out above the lines listed, the answer says so.
+- Short YouTube videos keep their subtitles.
+- Something that only disappears from a video or screen is told in words instead of an empty picture.
+- Desktop mode says so when a newer picture shows the same place differently.
+- A recording that became ready at the wrong moment no longer ends in an error.
+- The advert button is pressed only on YouTube.
+- Checking mode calls a list by its label only, and says "no change was seen" when a choice does nothing.
+- Setup: choosing videos only now turns web pages off again.
+- The Windows text reader starts again by itself after it was stopped.
+- `changeview record` says that it is recording only once it really is.
+- Removed the terminal commands `ask` and `summarize`, which needed an AI key of your own. Ask your questions in your AI app instead.
+
 ## 0.15.0 (30 December 2026)
 
 - Bug finding, forms, lookups and long videos are faster. The tools of checking mode need about a third of the time they did.

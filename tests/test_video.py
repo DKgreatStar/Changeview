@@ -110,3 +110,48 @@ def test_video_mode_is_connected_on_its_own(capsys):
     config = json.loads(mcp_config(None, False, video=True))["mcpServers"]
     assert list(config) == ["changeview-video"] and config["changeview-video"]["args"][-1] == "--video"
     assert main(["mcp-config", "--video", "--web"]) == 1 and "mode of its own" in capsys.readouterr().err
+
+
+def test_another_video_on_the_same_page_address_is_a_new_one(folder, pretend):  # noqa: F811
+    """Every YouTube video has the address /watch, and the next one got the answers of the last (found 31 December 2026)."""
+    pretend.length, pretend.video = 200, video_answer
+    tab, port = pretend.tabs[0], {"browser_port": options(pretend).get("browser_port", 9222)}
+
+    def go_to(title, rest):
+        tab.update(title=title, url="https://www.youtube.com/watch" + rest)
+    go_to("First talk", "?v=aaa")
+    server = build_video_server([str(folder)], sessions=str(folder.parent / "sessions"), **port)
+
+    async def ask():
+        async with Client(server) as client:
+            names = []
+            for title, rest in (("First talk", "?v=aaa"), ("First talk", "?v=aaa&t=95s"), ("First talk", "?v=bbb"), ("Second talk", "?v=bbb&list=x"), ("First talk", "?v=aaa")):
+                go_to(title, rest)
+                reply = await client.call_tool("open_video", {})
+                names.append(reply.content[0].text.split("\n")[0])
+            return names
+    first, later, other, still, back = asyncio.run(ask())
+    assert first.startswith("Name of this video: ") and first == later == back
+    assert other != first and still == other
+
+
+def test_pictures_of_the_next_video_are_not_mixed_in(folder, pretend):  # noqa: F811
+    """The tab can go to another video while the first is still being read (found 31 December 2026)."""
+    tab, port = pretend.tabs[0], {"browser_port": options(pretend).get("browser_port", 9222)}
+    tab.update(title="First talk", url="https://www.youtube.com/watch?v=aaa")
+
+    def moves_on(t):
+        if t > 100:
+            tab.update(url="https://www.youtube.com/watch?v=bbb")
+        return video_answer(t)
+    pretend.length, pretend.video = 200, moves_on
+    _, ((failed, first),) = use(folder, ("open_video", {}), **port)
+    assert not failed
+    name = first[0].split("\n")[0].split(": ")[1]
+    place = folder.parent / "sessions" / name
+    for _ in range(150):
+        if (place / "session.json").exists():
+            break
+        time.sleep(0.1)
+    assert "another page or video" in (place / "session.json").read_text(encoding="utf-8")
+    assert pretend.restored == []               # the other video is left alone

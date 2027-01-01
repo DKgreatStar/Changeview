@@ -675,6 +675,9 @@ WORDS_WAIT = 8               # seconds a site may take to show what is said
 WORDS_LATE = 90              # after that, keep trying this long while the pictures come in
 
 
+OTHER_PAGE = "The tab went to another page or video, so the rest was not seen."
+
+
 def record_looks(folder: Path, job: dict, config: Config, tab: browser.Tab, port: int,
                  seconds: float, every: float, video_times: list[float] | None,
                  whole_video: bool = False) -> None:
@@ -707,7 +710,9 @@ def record_looks(folder: Path, job: dict, config: Config, tab: browser.Tab, port
                 def meanwhile() -> None:       # what was said can be read while an advert is still playing
                     if spoken or not pipeline.backup:
                         return
-                    spoken.extend(link.transcript())
+                    heard = link.transcript(asked["length"] or None)
+                    if heard and browser.still_there(tab, port):
+                        spoken.extend(heard)
                     if not spoken and time.monotonic() >= asked["next"]:
                         asked["next"] = time.monotonic() + 3       # the site needs a moment to fetch the words
                         asked["opened"] = link.show_transcript()
@@ -733,6 +738,8 @@ def record_looks(folder: Path, job: dict, config: Config, tab: browser.Tab, port
                             break
                         link.listen(0.3)
                     said = link.transcript(length) or spoken
+                    if not browser.still_there(tab, port):
+                        raise browser.BrowserProblem(OTHER_PAGE)
                     for t, words in [line for line in said if line not in spoken]:
                         pipeline.backup.add(t, "speech", words)
                     if not said:
@@ -762,6 +769,9 @@ def record_looks(folder: Path, job: dict, config: Config, tab: browser.Tab, port
                                     if not left:
                                         raise
                                     link.reconnect()
+                            if not browser.still_there(tab, port):
+                                before = None      # there is nothing of ours to put back in the other video
+                                raise browser.BrowserProblem(OTHER_PAGE)
                             t = planned
                             blurred = blurred or direct and sharp < 1280
                         else:
@@ -1415,12 +1425,15 @@ def build_server(folders: list[str] | None = None, allow_screen: bool = False,
             if whole_video:
                 job["usable"].wait(WAIT_SECONDS)
                 if job["usable"].is_set() and not job["done"].wait(20 if job.get("planned", SHORT_VIDEO + 1) <= SHORT_VIDEO else 1):
-                    early = Session.load(recordings.load(name))
+                    def so_far() -> Session:
+                        with job["use"]:                      # it gets its final name when it is ready, not in the middle of this
+                            return Session.load(recordings.load(name))
+                    early = so_far()
                     until = time.monotonic() + WAIT_SECONDS - 5
                     while any("No speech" in w for w in early.warnings) and time.monotonic() < until:
                         if job["done"].wait(1) or len(job["looked"]) > early.duration / FIRST_PASS:
                             break                             # until then one picture a minute is all there is
-                        early = Session.load(recordings.load(name))        # the words may be found after all
+                        early = so_far()                      # the words may be found after all
                     if not job["done"].is_set():
                         return "\n".join([f"Recording name: {name}\n{recordings.progress(name)}You need not wait: go "
                                           "on with whole_recording now. Moments you ask for are looked at first."]

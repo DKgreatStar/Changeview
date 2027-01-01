@@ -51,7 +51,7 @@ READ = r"""(() => {
     for (let p = up(e); p && p !== document.body && p !== document.documentElement; p = up(p)) { if (getComputedStyle(p).overflowX === 'visible') continue;
       const r = p.getBoundingClientRect(); left = Math.max(left, r.left); top = Math.max(top, r.top); right = Math.min(right, r.right); bottom = Math.min(bottom, r.bottom); }
     return {left, top, right, bottom, width: right - left, height: bottom - top}; };
-  let still = false;         // inside something that stays in place while the page scrolls
+  let most = 400; let still = false;         // inside something that stays in place while the page scrolls
   const add = (e, kind, name, extra = '', box = null, wide = null) => {
     const boxed = e.tagName.toUpperCase() === 'TR' && e.cells[0] || e; if (boxed.checkVisibility && !boxed.checkVisibility()) return;        // inside something that is folded up
     const b = box || e.getBoundingClientRect(); if (b.width < 2 || b.height < 2 || b.right < 1 || b.left > W - 1) return;
@@ -59,9 +59,11 @@ READ = r"""(() => {
     for (let p = up(e); p && !off && p !== document.body; p = up(p)) { if (!/auto|scroll/.test(getComputedStyle(p).overflowY)) continue; const q = p.getBoundingClientRect(); if (my < q.top || my > q.bottom) off = true; }
     if (out.length > 4000) return;
     const s = getComputedStyle(e); if (s.visibility !== 'visible' || +s.opacity < 0.05) return;
-    const x = Math.min(W - 1, Math.max(0, b.left + b.width / 2)), y = Math.min(H - 1, Math.max(0, b.top + b.height / 2)), top = topAt(x, y);
+    // The box of a link that goes on in the next line has other things in it: look at its largest piece that is in view
+    const parts = box ? [] : [...e.getClientRects()].filter(r => r.width > 1 && r.height > 1 && r.bottom > 0 && r.top < H && r.right > 0 && r.left < W), c = parts.length > 1 ? parts.reduce((a, r) => r.width * r.height > a.width * a.height ? r : a) : b;
+    const x = Math.min(W - 1, Math.max(0, c.left + c.width / 2)), y = Math.min(H - 1, Math.max(0, c.top + c.height / 2)), top = topAt(x, y);
     if (!off && top && !within(e, top) && !within(top, e) && !(e.labels && [...e.labels].some(l => within(l, top)))) return;
-    const w = wide || b; out.push({off, kind, name: name.length > 400 ? name.slice(0, 398) + ' \u2026' : name, extra, x, y, still, box: [w.left, w.top, w.width ?? w.right - w.left, w.height ?? w.bottom - w.top]}); };
+    const w = wide || b; out.push({off, kind, name: name.length > most ? name.slice(0, 398) + ' \u2026' : name, extra, x, y, still, box: [w.left, w.top, w.width ?? w.right - w.left, w.height ?? w.bottom - w.top]}); };
   const labelled = l => { const c = l.cloneNode(true); for (const x of c.querySelectorAll('select,textarea')) x.remove(); return c.textContent.replace(/\s+/g, ' ').trim(); };
   const state = e => { const s = []; const t = e.type; if (e.isContentEditable) s.push(secretly(e) ? '= (hidden)' : '= "' + words(e).slice(0, 200) + '"');
     if (t === 'checkbox' || t === 'radio') s.push(e.checked ? 'checked' : 'not checked'); else if (e.tagName.toUpperCase() === 'SELECT') s.push('= ' + (e.selectedOptions[0]?.text ?? '')); else if ('value' in e && e.tagName.toUpperCase() !== 'BUTTON' && e.tagName.toUpperCase() !== 'LI' && t !== 'submit' && t !== 'button') s.push(secretly(e) ? (e.value ? '= (hidden)' : '= empty') : e.value ? '= "' + e.value.slice(0, 200) + '"' : '= empty');
@@ -72,6 +74,10 @@ READ = r"""(() => {
       if (inside.some(i => !/^(A|BUTTON)$/.test(i.tagName.toUpperCase()) || i.getAttribute('aria-label') || state(i))) { listed.push(...inside); return inside.length === 1 && words(inside[0]) === w ? '' : inside.some(i => /^(INPUT|SELECT|TEXTAREA)$/.test(i.tagName.toUpperCase())) ? '' : w; }
       let from = 0; for (const a of inside) { const l = words(a), k = l ? w.indexOf(l, from) : -1; if (k < 0) { listed.push(a); continue; } if (l[0] === '[') { from = k + l.length; continue; }
         const m = mark(a); w = w.slice(0, k) + '[' + l + m + ']' + w.slice(k + l.length); from = k + l.length + m.length + 2; } return w; }); while (cells.length && !cells[cells.length - 1]) cells.pop(); return [cells, listed]; };
+  // Words and plain links that run on in a sentence stay in it, a link in [ ] as in a row. null: this has to stand on a line of its own
+  const inline = e => { const t = e.tagName.toUpperCase(), s = getComputedStyle(e); if (t === 'BR' || s.display === 'none') return ' '; if (!/^(inline|contents)$/.test(s.display) || hosts.has(e) || t === 'SLOT' || s.visibility !== 'visible' || /fixed|sticky|absolute/.test(s.position)) return null;
+    if (e.matches(CONTROL)) { const w = words(e); return t !== 'A' || !w || w.length > 110 || e.getAttribute('role') || e.getAttribute('aria-label') || state(e) || e.querySelector(CONTROL + ',canvas,img,video,svg') ? null : w[0] === '[' ? w : '[' + w + (NUMBER_ROWS ? ' #' + number(e) : '') + ']'; }
+    if (/^(CANVAS|IMG|VIDEO|SVG|IFRAME|LABEL|STYLE|SCRIPT)$/.test(t)) return null; let w = ''; for (const n of kids(e)) { const p = n.nodeType === 3 ? n.data : n.nodeType === 1 ? inline(n) : ''; if (p === null) return null; w += p; } return w; };
   const walk = e => { const was = still, s = getComputedStyle(e); if (s.display === 'none') return; if (/fixed|sticky/.test(s.position)) still = true; step(e); still = was; };
   const step = e => {
     if (e.matches(CONTROL) && !(e.getAttribute('role') === 'combobox' && e.querySelector('input'))) { const t = e.tagName.toUpperCase(), k = e.getAttribute('role') || (e.isContentEditable ? 'field' : t === 'A' ? 'link' : t === 'INPUT' ? ({checkbox: 'checkbox', radio: 'radio', submit: 'button', button: 'button'}[e.type] || 'field') : t === 'TEXTAREA' ? 'field' : t === 'SELECT' ? 'menu' : t === 'BUTTON' ? 'button' : 'clickable');
@@ -86,8 +92,12 @@ READ = r"""(() => {
     if (e.tagName.toUpperCase() === 'LABEL' && e.control) { for (const c of e.querySelectorAll(CONTROL)) walk(c); return; }
     const inside = hosts.has(e) || e.tagName.toUpperCase() === 'SLOT' || e.querySelector(CONTROL + ',canvas,img,video,svg,table,tr,div,p,li,section,h1,h2,h3' + (roots.length > 1 ? ',slot' : ''));
     if (!inside) { const w = words(e); if (w) add(e, /^H\d$/.test(e.tagName.toUpperCase()) ? 'heading' : 'text', w); return; }
-    const all = kids(e), own = all.filter(n => n.nodeType === 3 && n.data.trim()); if (own.length) { const r = document.createRange(); r.selectNode(own[0]); add(e, 'text', own.map(n => n.data.trim()).join(' ').replace(/\s+/g, ' '), '', r.getBoundingClientRect()); }
-    for (const c of all) if (c.nodeType === 1) walk(c); };
+    const all = kids(e), own = all.filter(n => n.nodeType === 3 && n.data.trim()), put = new Set(); if (own.length) { const r = document.createRange(); r.selectNode(own[0]);
+      let line = '', plain = 0; for (const n of all) { if (plain >= 400) { line += ' \u2026'; break; }        // only the page's own words count for the limit, so links take no room from them
+        const w = (n.nodeType === 3 ? n.data : n.nodeType === 1 ? inline(n) : '')?.replace(/\s+/g, ' '); if (w == null || n.nodeType === 1 && (w.length > 400 || line.length + w.length > 1100)) { line += ' '; continue; }
+        if (n.nodeType === 1) { line += w; put.add(n); continue; } line += w.length > 400 - plain ? w.slice(0, 400 - plain) : w; plain += w.length; if (plain > 400 && n === own[own.length - 1]) line += ' \u2026'; }
+      const had = out.length; most = 1590; add(e, 'text', line.replace(/\s+/g, ' ').trim(), '', r.getBoundingClientRect()); most = 400; if (out.length === had) put.clear(); }
+    for (const c of all) if (c.nodeType === 1 && !put.has(c)) walk(c); };
   walk(document.body);
   return {items: out, width: W, below: Math.round(document.documentElement.scrollHeight - H - scrollY), status: (performance.getEntriesByType('navigation')[0] || {}).responseStatus || 0, loaded: performance.timeOrigin, above: Math.round(scrollY)};
 })()""".replace("DEEP", DEEP).replace("HINT", HINT).replace("SECRET", SECRET)
@@ -243,7 +253,7 @@ def read_page(link, picture_width: int, scale: float) -> dict:
     page = got or {"items": [], "width": picture_width, "below": 0, "above": 0}
     k = picture_width / page["width"] / scale
     for i in page["items"]:
-        i["name"], i["extra"] = i["name"][:MOST_NAME], i["extra"][:MOST_STATE]
+        i["name"], i["extra"] = i["name"][:MOST_NAME * 4 if i["kind"] == "text" else MOST_NAME], i["extra"][:MOST_STATE]
         i["x"], i["y"], i["box"] = round(i["x"] * k), round(i["y"] * k), [v * k for v in i["box"]]
     page["below"], page["above"] = round(page["below"] * k), round(page["above"] * k)
     return page

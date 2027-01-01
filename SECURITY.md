@@ -7,7 +7,7 @@ choose **Report a vulnerability**. Only the maintainers can see it.
 
 It helps to include:
 
-- the version (for example 0.15.0) and the mode you used
+- the version (for example 0.15.1) and the mode you used
 - the steps that show the problem
 - what someone could do with it
 

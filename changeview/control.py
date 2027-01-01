@@ -44,6 +44,11 @@ class Step(BaseModel):
 # A field that hides what is in it, or did so before its "show" button was pressed, or is meant for such things
 SECRET = r"""const secretly = e => { const mark = Symbol.for('changeview secret'), dots = getComputedStyle(e).webkitTextSecurity;
     if (e.type === 'password') e[mark] = true;
+    if (/^(INPUT|TEXTAREA)$/i.test(e.tagName) && typeof e.value === 'string' && e.value) {        // many sites do not mark the fields for a bank card
+        const names = [e.name, e.id, e.placeholder, e.getAttribute('aria-label'), ...(e.getAttribute('aria-labelledby') || '').split(' ').map(i => i && e.getRootNode().getElementById?.(i)?.textContent), ...[...e.labels || []].map(l => l.textContent)].join(' ').replace(/([a-z])([A-Z])/g, '$1 $2');
+        const digits = e.value.replace(/[\s-]/g, ''), sum = [...digits].reverse().reduce((s, d, i) => s + (i % 2 ? d * 2 - (d > 4) * 9 : +d), 0);
+        if (/^(4\d{12}(\d{3}){0,2}|(5\d|2[2-7])\d{14}|3[47]\d{13}|3[0568]\d{12,14}|6\d{15,18})$/.test(digits) && sum % 10 === 0 || /^\d{12,}$/.test(digits) && /(^|[^a-z])card[\s_-]*(number|num|no)([^a-z]|$)|(^|[^a-z])pan([^a-z]|$)/i.test(names) && !/library|member|loyalty|gift/i.test(names)
+            || /^\d{3,4}$/.test(digits) && /(^|[^a-z])(cvc|cvv|cvn|csc)2?([^a-z]|$)|security[\s_-]*code|card[\s_-]*(verification|code)/i.test(names)) return true; }
     return !!e[mark] || !!dots && dots !== 'none' || /\b(cc-number|cc-csc|one-time-code|current-password|new-password)\b/.test(e.getAttribute('autocomplete') || ''); };"""
 
 WHAT_IS_AT = """((x, y) => {
@@ -180,6 +185,8 @@ class Hands:
         if any(h not in HELD for h in held) or not (name in KEYS or len(name) == 1):
             raise BrowserProblem(f"Unknown key {wanted!r}. Use a single character or one of: {', '.join(KEYS)}, "
                                  "with ctrl, shift, alt or cmd in front if needed, such as ctrl+a.")
+        if held == ["alt"] and name in ("left", "right"):       # the browser's own keys for back and forward never reach it this way
+            return self.link._run(f"setTimeout(() => history.{'back' if name == 'left' else 'forward'}(), 0), null")
         key, code, text = KEYS[name] if name in KEYS else (name, ord(name.upper()[0]), name)
         bits = sum(HELD[h] for h in held)
         given = {"key": key, "windowsVirtualKeyCode": code, "modifiers": bits}

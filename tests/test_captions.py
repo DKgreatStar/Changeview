@@ -8,11 +8,10 @@ pytest.importorskip("mcp")
 
 from changeview.captions import shots_and_captions
 from changeview.config import Config
-from changeview.textreader import TextReader
 
+import needs
 from test_mcp import folder, run  # noqa: F401  (folder is a fixture)
 
-needs_reader = pytest.mark.skipif(not TextReader().available, reason="Tesseract is not installed")
 LINES = ["The harbor closed", "before breakfast", "nobody told her", "about the storm"]
 STYLES = {"white": ((255, 255, 255), (0, 0, 0)), "yellow": ((0, 220, 255), (0, 0, 0)),
           "dark": ((20, 20, 20), (250, 250, 250)), "bare": ((255, 255, 255), None)}
@@ -48,7 +47,7 @@ def film(path, style="", lines=LINES, each=12, fps=12):
     return path
 
 
-@needs_reader
+@needs.tesseract
 @pytest.mark.parametrize("style", STYLES)
 def test_captions_are_read_over_moving_scenery(tmp_path, style):
     part, = shots_and_captions(film(tmp_path / "a.mp4", style), 0, 99)
@@ -57,7 +56,7 @@ def test_captions_are_read_over_moving_scenery(tmp_path, style):
     assert part.text.split("\n")[1].startswith("0:01.0")
 
 
-@needs_reader
+@needs.tesseract
 def test_captions_that_move_around_the_picture_are_read(tmp_path):
     """Boxes at a new height and side every time, as in many short videos."""
     out = cv2.VideoWriter(str(tmp_path / "a.mp4"), cv2.VideoWriter_fourcc(*"mp4v"), 12, (720, 1280))
@@ -86,7 +85,7 @@ def test_scenery_is_not_read_as_captions_and_a_stretch_can_be_chosen(tmp_path):
     assert shots_and_captions(film(tmp_path / "b.mp4"), 50, 60) == []
 
 
-@needs_reader
+@needs.tesseract
 def test_the_tool_and_when_it_is_suggested(folder):
     film(folder / "film.mp4", "white", LINES * 2)
     (_, opened), = run(folder, ("open_recording", {"path": "film.mp4"}))
@@ -110,7 +109,7 @@ def test_a_file_works_without_opening_it_first(folder):
     assert not direct[0] and direct[1][0].startswith("film.mp4, 0:00.0 to 0:01.3") and outside[0]
 
 
-@needs_reader
+@needs.tesseract
 def test_a_closer_look_at_a_file_needs_no_preparation(folder, monkeypatch):
     """An AI that checks one moment must not be sent off to prepare the whole video."""
     film(folder / "film.mp4", "white", LINES * 2)

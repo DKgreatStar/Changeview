@@ -250,11 +250,17 @@ def line(i: dict) -> str:
     return text + (f' #{i["n"]}' if i.get("show") else "") + (f' {i["aside"]}' if i.get("aside") else "") + (f' {i["extra"]}' if i["extra"] else "") + f' at {i["x"]},{i["y"]}'
 
 
+def bare(said: str) -> str:
+    """A name in a line of links, without its quotation marks: they cost a token for each link and " | " already parts the names.
+    They stay where a name could be read wrongly without them: with | or #, or with space at an end."""
+    return re.sub(r'^"(?!\s)([^"|#\n]+)(?<!\s)"(?=$| #\d+$)', r"\1", said)
+
+
 def lines(items: list[dict], say) -> str:
     """One thing on a line, but short links that follow each other share one: menus have dozens."""
     out, run = [], []
     def close():
-        out.extend(run if len(run) < 3 else ["links: " + " | ".join(r[len("link "):] for r in run)])
+        out.extend(run if len(run) < 3 else ["links: " + " | ".join(bare(r[len("link "):]) for r in run)])
         run.clear()
     for i in items:
         said = say(i)
@@ -533,6 +539,11 @@ class PageView:
                 answer.append(f"{len(now) - len(listed)} more things are further away" + (", under: " + "; ".join(f'"{h}"' for h in heads[:25])
                               + (f" and {len(heads) - 25} more headings" if len(heads) > 25 else "") + ". To read there, scroll to a heading by its name."
                               if heads else ". Scroll to read them."))
+                # The list begins where the page is being read, so an information box beside or above that can be missing
+                last = max((n for n, k in enumerate(now) if k in listed), default=0)
+                above = sum(k not in listed and k[0] != "drawing" for k in list(now)[:last])
+                if above:
+                    answer.append(f"{above} of them stand above or between the lines listed here. look_at_tab with find gives the ones with your words.")
             fresh = True
             changed, only_set = [], False
         else:

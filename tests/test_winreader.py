@@ -150,3 +150,26 @@ def test_hardness_tells_sharp_from_blurry():
     gray = lambda image: cv2.cvtColor(image, cv2.COLOR_BGR2GRAY)
     assert hardness(gray(SHARP), where) > textreader.BLURRY > hardness(gray(BLURRY), where)
     assert hardness(gray(SHARP), []) == 1.0
+
+
+@here
+def test_a_helper_that_ended_while_nobody_looked_is_replaced_at_once():
+    """Without Tesseract beside it, reading stayed broken until a restart (found 31 December 2026)."""
+    reader = winreader.WindowsReader()
+    try:
+        picture = np.full((900, 1600), 255, np.uint8)
+        assert reader.read(picture) == []
+        for helper in reader.all:
+            helper.process.kill()
+            helper.process.wait()
+        assert reader.read(picture) == [] and reader.read(picture) == []
+    finally:
+        reader.close()
+
+
+def test_a_zero_taken_for_another_sign_is_repaired_only_in_a_code():
+    from changeview.textreader import zeros
+    assert zeros("Order PX-4@92 total, px-4Ø92, AB-7@@0.") == "Order PX-4092 total, px-4092, AB-7000."
+    for left in ("john1990@163.com", "ab-1@163.com", "jo-2@3x", "react@18", "100@52.30", "2@5.99", "user2@10.0.0.1", "4Ø12",
+                 "@anna2", "RØDØL Ø1 2 Ø", "SØNDAG-1", "løøø"):
+        assert zeros(left) == left

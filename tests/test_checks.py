@@ -469,3 +469,19 @@ def test_words_on_words_and_a_counter_that_was_not_cleared(desk, faulty):
     look, cleared = use(desk, True, LOOK, act(fill("Note", "Sore knee"), press("Clear form")), html=html)
     assert ('"1" lies on top of "My visits"' in look) == faulty and look.count("lies on top") == faulty, look
     assert ('after "Clear form" the page says "191 characters left"' in cleared) == faulty, cleared
+
+
+def test_the_checking_mode_really_changes_the_reading_script():
+    """It replaces exact pieces of the script. When one was worded differently, every page became unreadable (31 December 2026)."""
+    from changeview.page import READ, for_checking
+    script = for_checking(READ)
+    assert all(piece in script for piece in ("const aside =", "out[had].aside = more", "hides(top, e)")) and "data-" in script
+
+
+def test_a_list_is_called_by_its_label_and_not_by_its_choices(desk):
+    """The label stands around the list, so its own text holds every choice too: "Sort by NamePrice". And a choice that does nothing
+    was answered with "nothing is listed" on a page that has no list at all."""
+    html = page_of("<h1>Shelf</h1><label>Sort by <select><option>Name</option><option>Price</option></select></label>")
+    said = use(desk, True, LOOK, ("try_controls", {}), html=html)[1]
+    assert 'List "Sort by" (was "Name"):' in said and '"Price": no change was seen' in said, said
+    assert "NamePrice" not in said and "nothing is listed" not in said, said

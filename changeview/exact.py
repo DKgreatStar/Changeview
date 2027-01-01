@@ -112,6 +112,18 @@ def sheet_of(crops: list[np.ndarray]) -> np.ndarray:
     return sheet
 
 
+FLAT = 4                     # levels of difference that video compression leaves within one colour
+
+
+def emptied(crop: np.ndarray, before: np.ndarray) -> bool:
+    """Only one flat colour is left, that of the background around what was there: it has only disappeared."""
+    now, was = crop.reshape(-1, 3), before.reshape(-1, 3)
+    if np.ptp(now, axis=0).max() > FLAT or np.ptp(was, axis=0).max() <= FLAT:
+        return False
+    around = np.concatenate([before[0], before[-1], before[:, 0], before[:, -1]])
+    return bool(np.abs(np.median(around, axis=0) - np.median(now, axis=0)).max() <= FLAT)
+
+
 def words_of(reader, crop: np.ndarray) -> tuple[str, float]:
     """(one line of text, how sure the reader is). Nothing when there is more to see than text."""
     if crop.shape[0] > 70 or not reader.tesseract:

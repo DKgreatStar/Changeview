@@ -226,3 +226,21 @@ def test_a_long_address_can_still_be_calm(site):
 def test_a_transcript_is_cleaned_too():
     said = "\n".join(f"0:{k:02}\nwords\u202e {k}" for k in range(30))
     assert all("\u202e" not in w for _, w in browser.find_transcript(said))
+
+
+CARDS = """document.body.insertAdjacentHTML('beforeend', `<label>Card number <input id=c1 value="4000 1111 2222 3333"></label>
+<input id=cardCvc placeholder="123" value="817"><label>Security code <input id=c3 value="9264"></label>
+<label>Number <input id=c4 value="4242424242424242"></label><input id=billing_card_number value="5555000011112222"><label>Library card number <input id=c5 value="20417"></label>
+<label>Order number <input id=c6 value="1234567890123456"></label>`)"""
+
+
+def test_card_fields_stay_hidden_also_when_the_site_does_not_mark_them(site):
+    """A plain box named "Card number" was sent in full (found 31 December 2026)."""
+    port = site["browser_port"]
+
+    def add():
+        with browser.TabLink(the_tab(port), port) as link:
+            link._run(CARDS)
+    said = "\n".join("\n".join(lines_of(a)) for a in use(site, LOOK, add, LOOK, act(fill("Order number", "77"))))
+    assert "Card number" in said and not any(s in said for s in ("4000 1111", "817", "9264", "4242424242424242", "5555000011112222")), said
+    assert "20417" in said and "1234567890123456" in said          # not cards of a bank

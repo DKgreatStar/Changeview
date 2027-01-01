@@ -116,16 +116,6 @@ def main(argv: list[str] | None = None) -> int:
     p.add_argument("--set", action="append", metavar="NAME=VALUE",
                    help="change one setting, such as use_patterns=on (repeatable)")
 
-    p = commands.add_parser("ask", help="ask an AI model about a session")
-    p.add_argument("session")
-    p.add_argument("question")
-    p.add_argument("--show-steps", action="store_true", help="show when the AI zoomed or searched")
-    add_model_options(p)
-
-    p = commands.add_parser("summarize", help="have the AI condense older parts into a summary")
-    p.add_argument("session")
-    add_model_options(p)
-
     p = commands.add_parser("record", help="record this computer's screen")
     p.add_argument("out")
     p.add_argument("--seconds", type=float, default=60)
@@ -192,27 +182,10 @@ def main(argv: list[str] | None = None) -> int:
             for name, tokens in session.token_comparison().items():
                 print(f"{name:<30}{tokens:>12,} tokens")
             print("Open this page to see what the AI gets:", write_report(args.out))
-        elif args.command == "ask":
-            from .ask import Assistant
-            assistant = Assistant(args.session, model_from(args))
-            reply = assistant.ask(args.question)
-            assistant.close()
-            if args.show_steps:
-                for call in reply.tool_calls:
-                    print(f"  [{call['name']}] {call['input']}")
-            print(reply.text)
-            print(f"\n({reply.input_tokens:,} tokens in, {reply.output_tokens:,} out)")
-        elif args.command == "summarize":
-            from .ask import Assistant
-            assistant = Assistant(args.session, model_from(args))
-            while assistant.update_summary():
-                pass
-            print(assistant.memory.summary or "Nothing is old enough to need a summary yet.")
-            assistant.close()
         elif args.command == "record":
             from .frames import record_screen
-            print("Recording. Press Ctrl+C to stop early.")
-            record_screen(Path(args.out), args.seconds, monitor=args.monitor)
+            record_screen(Path(args.out), args.seconds, monitor=args.monitor,
+                          started=lambda: print("Recording. Press Ctrl+C to stop early.", flush=True))
             print("Saved", args.out)
         elif args.command == "report":
             from .report import write_report

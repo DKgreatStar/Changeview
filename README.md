@@ -83,7 +83,7 @@ For other apps, `python -P -m changeview mcp-config --web` prints the settings t
 | **Web** | Forms, lookups and other jobs on websites | `mcp --web` |
 | **Checking** | Finding bugs in your own web app or test site | `mcp --web --check` |
 | **Video** | Questions about long videos, in a browser tab or a file | `mcp --video` |
-| **Standard** | Screenshots, recordings, captions in short videos | `mcp` |
+| **Standard** | Screenshots, recordings, captions in short videos (captions need the free Tesseract) | `mcp` |
 | **Desktop** | Reading desktop apps such as Excel, Word and Explorer | `mcp --desktop` |
 
 Each mode is its own small server, so the AI only pays for the tools it needs.
@@ -112,7 +112,7 @@ Each mode is its own small server, so the AI only pays for the tools it needs.
   it, and keep your AI app's question before each action switched on.
 - Web pages can contain text that tries to give the AI orders. ChangeView tells the AI to ignore it, but use it on sites you trust.
 - While the ChangeView browser is open, other programs on your computer can control it too. Close it when you are done.
-- What the AI looks at is sent to that AI's provider. Text from password and card fields is left out, but pictures are not filtered.
+- What the AI looks at is sent to that AI's provider. Text from password fields and recognized card fields is left out, but pictures are not filtered.
 
 [Full details](docs/REFERENCE.md#privacy-and-security)
 

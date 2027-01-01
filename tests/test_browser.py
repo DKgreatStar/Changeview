@@ -45,6 +45,7 @@ class PretendBrowser:
         self.pressed, self.skips, self.skip_button = [], 0, None
         self.silent = False
         self.length, self.page, self.unopened, self.not_yet = 7200, "", "", 0
+        self.lines = ""                        # what the transcript's own rows say
         self.server = socket.create_server(("127.0.0.1", 0))
         self.port = self.server.getsockname()[1]
         threading.Thread(target=self._serve, daemon=True).start()
@@ -124,6 +125,8 @@ class PretendBrowser:
                 return {"result": {"value": None}}
             self.page, opened, self.unopened = self.unopened or self.page, bool(self.unopened), ""
             return {"result": {"value": opened}}
+        if script == browser.TRANSCRIPT_LINES:
+            return {"result": {"value": self.lines}}
         if "innerText" in script:
             return {"result": {"value": self.page}}
         if script.startswith(browser.VIDEO_RESTORE):
@@ -263,7 +266,7 @@ def test_an_advert_is_skipped_when_the_site_offers_it(folder, pretend):
 
 
 def test_the_ai_is_told_about_an_advert(folder, pretend, monkeypatch):
-    monkeypatch.setattr(mcp_server, "WAIT_SECONDS", 0.6)
+    monkeypatch.setattr(mcp_server, "WAIT_SECONDS", 5)          # the text reader of Windows starts first
     pretend.video = lambda t: {"problem": "advert"}
     (failed, parts), = run(folder, ("record_tab", {"video_times": [5]}), **options(pretend))
     assert not failed and "0 looks so far. Waiting for an advert" in parts[0]
@@ -667,7 +670,7 @@ def test_the_length_of_the_next_video_does_not_spoil_a_transcript():
     assert browser.find_transcript(page) == found      # also while an advert hides the length
 
 
-def test_only_a_skip_button_that_can_be_pressed_is_pressed(real):
+def test_only_a_skip_button_that_can_be_pressed_is_pressed(real, monkeypatch):
     with browser.TabLink(browser.list_tabs(real)[0], real) as link:
         link.wake()
         assert not link.skip_advert()
@@ -677,6 +680,10 @@ def test_only_a_skip_button_that_can_be_pressed_is_pressed(real):
             window.got = []; onclick = e => got.push(e.target.id + e.isTrusted)""")
         assert not link.skip_advert() and link._run("got.join()") == ""      # not offered yet
         link._run("skip.style.display = 'block'")
+        assert not link.skip_advert() and link._run("got.join()") == ""      # a button that looks the same, on another site
+        here = browser.ADVERT_SKIP.replace(r"(^|\.)youtube\.com$", ".*")       # from here on this page counts as the video site
+        assert here != browser.ADVERT_SKIP
+        monkeypatch.setattr(browser, "ADVERT_SKIP", here)
         assert link.skip_advert() and link._run("got.join()") == "skiptrue"
         link._run("document.querySelector('.ad-showing').className = ''")     # the advert is over
         assert not link.skip_advert()
@@ -708,3 +715,35 @@ def test_a_recording_ends_before_the_drive_is_full(folder, pretend, monkeypatch)
     pretend.length, pretend.video = 200, video_answer
     (failed, parts), = run(folder, ("record_tab", {"whole_video": True}), **options(pretend))
     assert not failed and "drive is nearly full" in parts[0] and "Only 1 of 50 moments were seen" in parts[0], parts
+
+
+def test_a_short_video_with_only_a_few_lines_of_speech(folder, pretend):
+    """A 19 second video has three lines, too few to tell from a chapter list in the page's text."""
+    rows = "0:01\n1 second\nin front of the elephants\n0:07\n7 seconds\nlong trunks\n0:16\n16 seconds\nthat is all"
+    pretend.length, pretend.lines = 19, rows
+    pretend.page = "Intro\n0:00\nEnd\n0:17\nTranscript\n" + rows + "\n10:40\nAnother video\n"
+    pretend.video = lambda t: {"data": as_text(screen("741")), "sharp": 1920}
+    (failed, made), = run(folder, ("record_tab", {"whole_video": True}), **options(pretend))
+    assert not failed and "No speech" not in made[0], made
+    name = made[0].split("Recording name: ")[1].split("\n")[0]
+    (_, said), = run(folder, ("whole_recording", {"recording": name}), **options(pretend))
+    assert all(words in "".join(p for p in said if isinstance(p, str))
+               for words in ("in front of the elephants", "long trunks", "that is all"))
+
+
+def test_the_first_lines_of_a_long_talk_are_not_taken_for_all_of_it(pretend):
+    pretend.lines = "0:01\nwelcome\n0:07\nto this long talk"
+    with browser.TabLink(browser.list_tabs(pretend.port)[0], pretend.port) as link:
+        assert link.transcript() == [] == link.transcript(3600) and len(link.transcript(19)) == 2
+
+
+def test_a_recording_that_becomes_ready_while_it_is_opened(folder, pretend, monkeypatch):
+    """Between finding the unfinished recording and reading it, it got its final name: "Error executing tool record_tab"."""
+    load, put_away = mcp_server.Session.load, mcp_server.put_away
+    monkeypatch.setattr(mcp_server.Session, "load", lambda path: (time.sleep(1.5 if str(path).endswith(".unfinished") else 0), load(path))[1])
+    monkeypatch.setattr(mcp_server, "put_away", lambda *given: (time.sleep(2), put_away(*given))[1])
+    monkeypatch.setattr(mcp_server, "FULL_DISK", 10 ** 18)
+    monkeypatch.setattr(mcp_server, "SHORT_VIDEO", 0)
+    pretend.length, pretend.video = 200, video_answer
+    (failed, parts), = run(folder, ("record_tab", {"whole_video": True}), **options(pretend))
+    assert not failed and "Recording name" in parts[0], parts

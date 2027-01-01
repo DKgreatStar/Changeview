@@ -65,6 +65,10 @@ while ($engine) {
 Word = tuple[int, int, int, int, str]
 
 
+class HelperGone(RuntimeError):
+    """The helper had ended before it was asked."""
+
+
 class Helper:
     def __init__(self) -> None:
         root = os.environ.get("SystemRoot", r"C:\Windows")
@@ -93,7 +97,8 @@ class Helper:
             self.process.stdin.write(struct.pack("<ii", width, height) + gray.tobytes())
             self.process.stdin.flush()
         except OSError:
-            raise RuntimeError("The Windows text reader has stopped.") from None
+            self.close()                       # otherwise the same dead helper is asked again and again
+            raise HelperGone("The Windows text reader has stopped.") from None
         lines: list[list[Word]] = []
         while True:
             line = self._line(READ_SECONDS)
@@ -140,6 +145,12 @@ class WindowsReader:
             return False
 
     def read(self, gray: np.ndarray) -> list[list[Word]]:
+        try:
+            return self._read(gray)
+        except HelperGone:                     # it ended while nobody looked: once more, with a new one
+            return self._read(gray)
+
+    def _read(self, gray: np.ndarray) -> list[list[Word]]:
         helper = self.free.get()
         try:
             if helper is None or not helper.ready:

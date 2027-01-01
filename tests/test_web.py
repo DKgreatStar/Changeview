@@ -13,6 +13,7 @@ from mcp import Client
 
 from changeview import browser, web
 from changeview.cli import main, mcp_config
+from changeview.page import ask_again
 from changeview.web import build_web_server, only_the_cursor
 
 from test_control import SMALL, open_desk
@@ -60,12 +61,22 @@ def the_tab(port, seconds=15):
             time.sleep(0.1)
 
 
+def reload(link, seconds=30):
+    """Load the page afresh and wait until all of it is there. A busy computer can take long for that."""
+    link._run("window.before_reload = true")
+    link.call("Page.reload")
+    until = time.monotonic() + seconds
+    while not ask_again(link, "!window.before_reload && document.readyState === 'complete'"):
+        assert time.monotonic() < until, "the page did not finish loading"
+        link.listen(0.05)
+    link.listen(0.8)                           # for what the page's own scripts do once it is there
+
+
 def use(site, *calls):
     """A fresh page and server. Returns [(is_error, text, [pictures]), ...]"""
     port = site["browser_port"]
     with browser.TabLink(the_tab(port), port) as link:
-        link.call("Page.reload")
-        link.listen(0.8)
+        reload(link)
 
     async def go():
         results = []
@@ -288,3 +299,63 @@ def test_a_shortened_name_is_not_taken_for_text_cut_off_on_the_page(site):
     assert "(name goes on)" in shown and "..." not in shown and card.startswith(name + " "), shown
     use(site, make, LOOK, act(press(name)))
     assert page(site, "document.body.dataset.was") == "Pressed"
+
+
+TEXT = """document.body.innerHTML = `<p id=story>Python was created by <a href="#g">Guido van Rossum</a> at <i><a href="#c">CWI</a></i> in the
+<a href="#n">Netherlands</a> as a <b>successor</b> to <a href="#a">ABC</a>.<sup><a href="#r1">[1]</a></sup></p>
+<p>Ready? <button onclick="document.title='Web desk sent'">Send</button> or <a href="#x" aria-expanded=true>Details</a></p><p>${'word '.repeat(90)}<a href="#end">The end</a></p>`"""
+
+
+def test_linked_words_stay_in_their_sentence(site):
+    """A page arrived as "Python was created by at in the as a successor to" (found 31 December 2026)."""
+    _, looked, clicked, far = use(site, LOOK, lambda: page(site, TEXT), LOOK, act(press("CWI")), act(press("Send")))
+    text = looked[1]
+    assert "Python was created by [Guido van Rossum] at [CWI] in the [Netherlands] as a successor to [ABC].[1]" in text, text
+    assert 'link "CWI"' not in text and 'button "Send"' in text and "Details" in text and "The end" in text
+    assert not clicked[0] and page(site, "location.hash") in ("#c",) and not far[0]
+
+
+LONG = """document.body.innerHTML = '<p>' + 'alpha '.repeat(30) + '<a href="#one">' + 'first link '.repeat(8) + '</a> ' + 'beta '.repeat(30) + 'LASTWORD <a href="#two">second</a> ' + 'gamma '.repeat(60) + '<a href="#three">third</a></p>'"""
+
+
+def test_links_in_a_long_text_take_no_room_from_its_words(site):
+    _, looked = use(site, LOOK, lambda: page(site, LONG), LOOK)
+    text = looked[1]
+    assert "LASTWORD [second] gamma" in text and "first link" in text and 'link "third"' in text, text
+
+
+def test_links_in_one_line_need_no_quotation_marks_but_stay_apart():
+    names = ["Docs", "Log in", "A | B", "Issue #13", " spaced", "About"]
+    items = [{"kind": "link", "name": n, "extra": "", "x": 0, "y": 0} for n in names]
+    items[5] |= {"show": True, "n": 7}
+    said = web.lines(items, lambda i: web.line(i).rsplit(" at ", 1)[0])
+    assert said == 'links: Docs | Log in | "A | B" | "Issue #13" | " spaced" | About #7'
+    assert web.lines(items[:2], lambda i: web.line(i).rsplit(" at ", 1)[0]) == 'link "Docs"\nlink "Log in"'      # alone, as before
+
+
+AROUND = """document.body.innerHTML = '<aside>' + Array.from({length: 60}, (_, n) => `<div>Fact ${n} of the box</div>`).join('') + '<div>Stable release 3.15.3</div></aside>' + Array.from({length: 400}, (_, n) => `<p>Paragraph ${n} ${'text '.repeat(20)}</p>`).join('')"""
+
+
+def test_what_is_left_out_above_is_told(site):
+    """A long page said "Everything on the page", without its information box (found 31 December 2026)."""
+    _, looked, found = use(site, LOOK, lambda: page(site, AROUND + "; scrollTo(0, 2600); 1"), ("look_at_tab", {"start_over": True}), ("look_at_tab", {"find": ["Stable release"]}))
+    assert "Stable release" not in looked[1] and "stand above or between the lines listed here" in looked[1], looked[1][-600:]
+    assert "Stable release 3.15.3" in found[1]
+
+
+WRAPPED = """document.body.innerHTML = '<p style="font:16px monospace;width:30ch;line-height:14px">Rates: aaaa <a href="#a">weekdays</a> or <a href="#b">family discount</a></p>'; 1"""
+
+
+def test_a_link_that_goes_on_in_the_next_line_is_listed(site):
+    """The middle of its box lay on another link, so "family discount" was taken for covered (found 31 December 2026)."""
+    _, looked, clicked = use(site, LOOK, lambda: page(site, WRAPPED), ("look_at_tab", {"start_over": True}), act(press("family discount")))
+    assert "weekdays" in looked[1] and "family discount" in looked[1], looked[1]
+    assert not clicked[0] and page(site, "location.hash") == ("#b")
+
+
+def test_alt_and_left_goes_back(site):
+    """It did nothing, so an AI that followed a broken link could not leave the error page (found 31 December 2026)."""
+    _, broken, back = use(site, LOOK, lambda: page(site, "setTimeout(() => location.href = '/no-such-page', 0); 1"), lambda: time.sleep(1.5), LOOK,
+                  act({"do": "key", "text": "alt+left"}))
+    assert "404" in broken[1] and not back[0] and 'heading "Bookings"' in back[1], (broken[1], back[1])
+    assert "no-such-page" not in page(site, "location.href")

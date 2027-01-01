@@ -159,11 +159,13 @@ any button there, including Buy, Send and Delete.
   anything on your screen whenever it decides to, so close private windows first.
 - **Browser tabs:** never, unless you add `--allow-browser`. Then the AI can look at every web page open in
   the connected browser, but not at settings pages or files. ChangeView only looks, and moves videos to the
-  moments asked for. It never clicks or types unless you add `--allow-control` or use the web mode, `--web`. While that browser is open, though, **any
+  moments asked for. On YouTube it also opens the transcript and presses "Skip" on adverts. Apart from those two it never clicks or types
+  unless you add `--allow-control` or use the web mode, `--web`. While that browser is open, though, **any
   program on your computer, and any other user of it, can control it** through the same port. So do not sign in to banking or other
   private accounts there, and close it when you are done.
-- **Passwords:** text sent to the AI leaves out what is in password fields, card number fields and fields that show only dots, also after a
-  "show password" button was pressed. It cannot recognize a password that was already
+- **Passwords and cards:** text sent to the AI leaves out what is in password fields, fields for a card number or security code, and fields
+  that show only dots, also after a "show password" button was pressed. Card fields are recognized by the site's own marks, by their name and
+  by the number in them, so a field with an unusual name can be missed. It cannot recognize a password that was already
   visible before the AI's first look, or one in a new field that a page swaps in. **Pictures are not filtered:** a
   password or card number you can see on the screen is in the picture too.
 - **Another website:** when a tab moves to another website, ChangeView stops the steps there and tells the AI, so that it does not type or
@@ -178,17 +180,12 @@ any button there, including Buy, Send and Delete.
 
 ```
 python -P -m changeview process demo.mp4 --out mysession          # free, runs on your computer
-python -P -m changeview ask mysession "What error appeared?"      # uses your API key and costs money
 python -P -m changeview compact screenshot.png --out packed.png   # packs one screenshot
 python -P -m changeview record demo.mp4 --seconds 60              # records your screen (needs ffmpeg)
 ```
 
 After `process`, open `mysession/report.html` to see exactly what the AI would get. There is a
 finished one in [examples/report.html](../examples/report.html); download it to view it.
-
-`ask` needs two more packages: `pip install ".[ask]"`. It reads your key from `ANTHROPIC_API_KEY`. For other AI services, add
-`--provider openai --model NAME --base-url ADDRESS`. Your key is sent to that address, so only use one
-you trust. Never put a key in a file here.
 
 ## Settings
 

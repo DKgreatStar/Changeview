@@ -131,6 +131,26 @@ class DesktopView:
             raise ToolError(f"Picture {number} is out of date, because newer ones took its place. Look at that screen or file again.")
         raise ToolError(f"There is no picture {number}." + ("" if self.count else " Use look_at_screen or view_screenshot first."))
 
+    def newer(self, number: int, left: float, top: float, right: float, bottom: float) -> int:
+        """Number of a later picture that shows this area of the screen differently than this one does, or 0."""
+        if number not in self.on_screen:       # a screenshot file does not change
+            return 0
+        kept = self.kept[number]
+        (cx, cy), (rows, cols) = kept.corner, kept.source.shape[:2]
+        x, y = max(int(left), cx), max(int(top), cy)
+        then = kept.source[y - cy:min(int(bottom) + 1 - cy, rows), x - cx:min(int(right) + 1 - cx, cols)]
+        if not then.size:
+            return 0
+        now = self.seen[y:y + then.shape[0], x:x + then.shape[1]]
+        if now.shape != then.shape:            # the screen has another size by now
+            return 0
+        for bx, by, bw, bh in self.finder.find_boxes(self.finder.changed_mask(now, then)):
+            for other in reversed([n for n in self.on_screen if n > number]):
+                (ox, oy), (high, wide) = self.kept[other].corner, self.kept[other].source.shape[:2]
+                if ox < x + bx + bw and x + bx < ox + wide and oy < y + by + bh and y + by < oy + high:
+                    return other
+        return 0
+
     def place(self, number: int, x: float, y: float) -> tuple[float, float]:
         kept = self.find(number)
         place = kept.shown.to_screen(x, y)
@@ -260,7 +280,9 @@ def build_desktop_server(folders: list[str] | None = None, config: Config | None
             rows, cols = kept.shown.image.shape[:2]
             left, top = view.place(picture, x, y)
             right, bottom = view.place(picture, min(x + width, cols), min(y + height, rows))
-            return [f"Close-up of picture {picture}, x={x:.0f}, y={y:.0f}, width={width:.0f}, height={height:.0f}. "
+            later = view.newer(picture, left, top, right, bottom)
+            warning = f"Picture {later} is newer and shows this area differently. " if later else ""
+            return [f"{warning}Close-up of picture {picture}, x={x:.0f}, y={y:.0f}, width={width:.0f}, height={height:.0f}. "
                     "Give positions in the numbered picture, not in this one:",
                     to_picture(cut(kept.source, 1.0, left - kept.corner[0], top - kept.corner[1], right - left + 1, bottom - top + 1))]
 
