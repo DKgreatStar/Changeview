@@ -33,7 +33,7 @@ Each cell reads screenshots → **ChangeView**.
 
 <sub>Measured with Claude Haiku 5.5 on the whole job, including everything the AI rereads and writes. "Screenshots" is our own computer-use style setup: the same AI
 gets a full picture at every step. For YouTube and long videos it gets pictures at even intervals with the subtitles, and for the long chats also the whole transcript.
-Most rows are one or two runs per task. Lookups, bug finding and captions take ChangeView longer than screenshots. In fast games, and for describing how a drawing is made step by step, plain pictures did as well or better.
+Most rows are one or two runs per task. In these tests ChangeView took longer for bug finding, captions and questions about long videos. In fast games, and for describing how a drawing is made step by step, plain pictures did as well or better.
 [All benchmarks](docs/TESTS.md) has every test, the method and the versions.</sub>
 
 ## Features
