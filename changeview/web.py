@@ -277,6 +277,67 @@ def lines(items: list[dict], say) -> str:
     return "\n".join(out)
 
 
+NEXT_NAME = re.compile(r"(?i)^\W*(next|previous|prev|older|newer|more|\d+)\b\W*$")
+
+
+def in_between(now: dict, news: set, held: set, before: Counter) -> tuple[set, list[str], dict]:
+    """What the page had before as well, but stands within a new list: a tag, a price. Left out, the new entry would seem not to have it.
+    Words that every entry repeats, as often as on the last page, are only named once."""
+    after = Counter(k[1] for k in now)
+    usual = lambda k: after[k[1]] >= 5 and after[k[1]] == before[k[1]]
+    fill, common, run, begun, skipped, last = set(), [], [], False, {}, None
+    def take(run):
+        for k in run:
+            if k[0] not in ("text", "link", "heading") or len(k[1]) > 40:
+                continue                       # a row of a table is complete in itself, and a long text is known
+            if not usual(k):
+                fill.add(k)
+            elif k[1] not in common:
+                common.append(k[1])
+    for k in now:
+        if k in news:
+            rows = [r for r in run if r[0] == "row"] if last and last[0] == k[0] == "row" and all(r[0] in ("row", "button", "link") for r in run) else []
+            if 0 < len(rows) <= 3 and sum(len(r[1]) for r in rows) <= 120:
+                fill |= set(rows)              # a table without its unchanged row looks as if the row was missing
+            elif rows:
+                skipped[k] = len(rows)
+            if begun and any(h[0] == "heading" for h in run):      # another part of the page stands between them, which is as it was
+                take(run[:next(n for n, h in enumerate(run) if h[0] not in ("text", "link"))])
+                take(run[-1:] if run[-1][0] == "heading" else [])
+            elif begun and len(run) <= 12:
+                take(run)
+            run, begun, last = [], True, k
+        elif k in held:
+            run.append(k)
+    if begun:                                  # what belongs to the last entry, up to where another part of the page begins
+        end = next((n for n, k in enumerate(run) if k[0] not in ("text", "link") or NEXT_NAME.match(k[1])), len(run))
+        take(run[:min(end, 4)])
+    return fill, common, skipped
+
+
+def with_gaps(now: dict, shown: set, skipped: dict, say) -> str:
+    items = []
+    for k, i in now.items():
+        if k in shown:
+            if k in skipped:
+                items.append({"kind": "note", "extra": "", "note": f"({skipped[k]} row{'s' if skipped[k] > 1 else ''} here as before)"})
+            items.append(i)
+    return lines(items, lambda i: i["note"] if i["kind"] == "note" else say(i))
+
+
+def as_before(common: list[str]) -> str:
+    return "Between them, as often as before: " + ", ".join(f'"{shorter(n, 30)}"' for n in common[:8]) + "."
+
+
+def beside(order: list, new: set) -> set:
+    """What belongs to the same card or entry as the new things: between them, and the next few lines above and below."""
+    at = [n for n, k in enumerate(order) if k in new]
+    first, last, plain = at[0], at[-1], lambda n: 0 <= n < len(order) and order[n][0] in ("text", "row")
+    for _ in range(4):
+        first, last = first - plain(first - 1), last + plain(last + 1)
+    return set(order[first:last + 1])
+
+
 def size(i: dict) -> int:
     """Letters to count for one thing. Only an unusually long value counts in itself."""
     return len(i["name"]) + 10 + max(0, len(i["extra"]) - 100)
@@ -362,6 +423,35 @@ def only_the_cursor(before: np.ndarray, now: np.ndarray, box) -> bool:
     off = (cv2.absdiff(before[y:y + h, x:x + w], now[y:y + h, x:x + w]).max(axis=2) > 24).astype(np.uint8) if w and h else np.zeros((1, 1), np.uint8)
     _, _, wide, high = cv2.boundingRect(off)
     return wide <= 4 and 8 <= high <= 90
+
+
+def only_moved(before: np.ndarray, now: np.ndarray, box, moves: set[tuple[int, int]], rims: list) -> bool:
+    """Whether everything in that area is only what moved up or down because something came or went above it, or the outline a browser
+    draws around the button that was used. Each point has to be found again where it came from, or be empty after it moved away."""
+    x, y, w, h = (max(0, round(v)) for v in box)
+    area, H, W = now[y:y + h, x:x + w], *now.shape[:2]
+    if not area.size:
+        return True
+    far = lambda a, b: cv2.absdiff(a, b).max(axis=2) > 40
+    odd = far(before[y:y + h, x:x + w], area)
+    around = now[max(0, y - 2):y + h + 2, max(0, x - 2):x + w + 2]
+    empty = (cv2.morphologyEx(around, cv2.MORPH_GRADIENT, np.ones((5, 5), np.uint8)).max(axis=2) < 24)[y - max(0, y - 2):, x - max(0, x - 2):][:h, :w]
+    def taken(image, dx, dy):                  # the same area at another place, black where that is outside
+        out = np.zeros_like(area)
+        t, l = max(0, -(y + dy)), max(0, -(x + dx))
+        part = image[max(0, y + dy):max(0, min(H, y + dy + h)), max(0, x + dx):max(0, min(W, x + dx + w))]
+        out[t:t + part.shape[0], l:l + part.shape[1]] = part
+        return out
+    for dx, dy in moves:
+        came = ~far(taken(before, -dx, -dy), area)
+        left = ~far(before[y:y + h, x:x + w], taken(now, dx, dy)) & empty
+        odd &= ~(came | left)
+    for rx, ry, rw, rh in rims:
+        rim = np.zeros(odd.shape, bool)
+        rim[max(0, ry - 8 - y):max(0, ry + rh + 8 - y), max(0, rx - 8 - x):max(0, rx + rw + 8 - x)] = True
+        rim[max(0, ry + 4 - y):max(0, ry + rh - 4 - y), max(0, rx + 4 - x):max(0, rx + rw - 4 - x)] = False
+        odd &= ~rim
+    return int(cv2.morphologyEx(odd.astype(np.uint8), cv2.MORPH_OPEN, np.ones((2, 2), np.uint8)).sum()) < 12
 
 
 def reordered(old: list[dict], now: list[dict]) -> tuple[list[dict], list[dict]]:
@@ -530,14 +620,18 @@ class PageView:
             changed, only_set = [], False
         elif fresh or self.turned:
             again = [] if fresh else [k for k in listed if k in self.told and self.told[k][0] == now[k]["extra"] and k[0] != "drawing"]
+            common, skipped = [], {}
+            if again:                          # not what stands within the new list
+                fill, common, skipped = in_between(now, {k for k in listed if k not in again}, set(again), Counter(k[1] for k in self.known))
+                again = [k for k in again if k not in fill]
             if len(again) < 5:
-                again = []
+                again, common, skipped = [], [], {}
             self.told, self.placed, self.repeated = {}, set(), set()
             answer.append(("This is another page now. " if self.turned else "") + "Everything on the page, from top to bottom, also what is not in view. "
-                          "Use the names in your steps:\n" + lines([i for k, i in listed.items() if i["kind"] != "drawing" and k not in again], say))
+                          "Use the names in your steps:\n" + with_gaps(now, {k for k in listed if k[0] != "drawing" and k not in again}, skipped, say))
             if again:
                 answer.append(f"{len(again)} things from the last page are here too and not listed again, such as "
-                              + ", ".join(f'"{k[1][:30]}"' for k in again[:3]) + ".")
+                              + ", ".join(f'"{k[1][:30]}"' for k in again[:3]) + "." + (" " + as_before(common) if common else ""))
             if len(listed) < len(now):
                 heads = [k[1][:60] for k, i in now.items() if k not in listed and k[0] == "heading"]
                 answer.append(f"{len(now) - len(listed)} more things are further away" + (", under: " + "; ".join(f'"{h}"' for h in heads[:25])
@@ -557,7 +651,13 @@ class PageView:
             far, come = come[150:], come[:150]
             gone = [k for k in self.told if k not in now and k[0] != "drawing"]
             fresh_ones = [now[k] for k in come if k[0] != "drawing" and k in new]
-            news = [f"New: {say(i)}" for i in fresh_ones] if len(fresh_ones) < 6 else ["New on the page:\n" + lines(fresh_ones, say)]
+            fill = set()
+            if len(fresh_ones) < 6:
+                news = [f"New: {say(i)}" for i in fresh_ones]
+            else:
+                added = {k for k in come if k[0] != "drawing" and k in new}
+                fill, common, skipped = in_between(now, added, {k for k in listed if k not in come and k not in other and k[0] != "drawing"}, Counter(k[1] for k in self.known))
+                news = ["New on the page:\n" + with_gaps(now, added | fill, skipped, say)] + ([as_before(common)] if common else [])
             reached = [now[k] for k in come if k[0] != "drawing" and k not in new]
             if far:
                 news.append(f"{len(far)} more new things are further away; scroll to read them.")
@@ -567,11 +667,13 @@ class PageView:
                 news.append("Gone: " + "; ".join((f"{k[0]} " if k[0] != "text" else "") + f'"{k[1][:60]}"' for k in gone[:most]) + (f" and {len(gone) - most} more" if len(gone) > most else ""))
             shown = [i for k, i in now.items() if nameless(i) and not i.get("off") and k in self.told and k not in self.placed and k not in other]
             news += [f"In view: {say(i)}" for i in shown[:12]]
-            if any(k[0] == "heading" and k in new for k in come):       # another place in the app: what looks the same may mean something new here
-                order = list(now)
-                places = [order.index(k) for k in come if k in new]
-                among = set(order[min(places):max(places) + 1])      # what stands between the new things. The rest of the page only once
-                still = [i for k, i in listed.items() if k not in come and k not in other and (k in among or k not in self.repeated)
+            added = {k for k in come if k in new and k[0] != "drawing"}
+            place = any(k[0] == "heading" for k in added)      # another place in the app: what looks the same may mean something new here
+            among = beside(list(now), added) if added else set()      # what stands with the new things, each time. The rest of a new place only once
+            # The next entry, such as another request: a few lines of text together, without fields between them
+            entry = 2 <= len(added) < 6 and sum(k[0] == "text" for k in gone) >= 2 and len(among) <= 10 and all(k[0] == "text" for k in among)
+            if place or entry:
+                still = [i for k, i in listed.items() if k not in come and k not in other and k not in fill and (k in among or place and k not in self.repeated)
                          and (k[0] == "text" or i["extra"] not in ("", "= empty", "not checked"))]
                 self.repeated |= {k for k, i in listed.items() if any(i is s for s in still[:12])}
                 if still:
@@ -598,8 +700,14 @@ class PageView:
             if shows >= 8 and not d.get("off") and (fresh or k not in earlier or self.redrawn(before, earlier[k]["box"], image, d["box"], scale)):
                 areas.append((d["box"], f'The drawing "{d["name"]}"' if d["name"] else "A drawing"))
         if not fresh and not scrolled:
+            was_at, moves = keyed(old["items"]), Counter()
+            for k, i in now.items():
+                if k in was_at and (d := tuple(round((i["box"][n] - was_at[k]["box"][n]) * scale) for n in (0, 1))) != (0, 0):
+                    moves[d] += 1
+            near = {(dx + a, dy + c) for (dx, dy), _ in moves.most_common(3) for a in (0,) for c in (-1, 0, 1)}
+            rims = [[round(v * scale) for v in p["focus"]] for p in (old, page) if p.get("focus")]
             for b in boxes:
-                if b and only_the_cursor(before, image, b):
+                if b and (only_the_cursor(before, image, b) or (near or rims) and only_moved(before, image, b, near, rims)):
                     continue
                 b = b and [v / scale for v in b]
                 if b and not any(touches(b, a) for a, _ in areas) and not any(touches(b, c) for c in changed):

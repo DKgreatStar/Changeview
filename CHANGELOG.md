@@ -16,6 +16,8 @@ Fixes problems found by installing and testing 0.15.0 on a second computer. Upda
 - Messages that come and go while the AI waits in web mode, such as the steps of a parcel, are now named. One wait can take 20 seconds instead of 10,
   and the answer says when it was cut short.
 - When parts of a long page are left out above the lines listed, the answer says so.
+- When the next entry of a list, page or card repeats lines of the one before, such as the same item or tag, they are now told with it.
+- Text that only moved, and the outline around a button that was just used, are no longer sent as changed pictures.
 - Short YouTube videos keep their subtitles.
 - Something that only disappears from a video or screen is told in words instead of an empty picture.
 - Desktop mode says so when a newer picture shows the same place differently.

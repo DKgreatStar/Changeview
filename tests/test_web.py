@@ -378,3 +378,30 @@ def test_what_came_and_went_during_a_wait_is_told(site):
 def test_a_wait_that_was_cut_short_says_so(site, monkeypatch):
     monkeypatch.setattr(web, "LONGEST_WAIT", 1.0)
     assert "waited only 1 seconds" in use(site, LOOK, act({"do": "wait", "amount": 30}))[1][1]
+
+
+SHOP = """document.head.insertAdjacentHTML('beforeend', '<style>button{padding:10px 16px}button:focus{outline:3px solid #36f}input{border:1px solid #888}</style>');
+    document.body.innerHTML = '<h1>Trips</h1><div id=out></div><input aria-label=Name id=f><button id=go>Reserve</button><p>Every hour from the north pier. <span id=s style="display:inline-block;width:30px;height:30px"></span></p><p>Bring a jacket.</p>';
+    document.getElementById('go').onclick = () => { ACTION }; 1"""
+
+
+@pytest.mark.parametrize("action, seen", [
+    ("out.innerHTML = '<h2>Booked</h2><p>Your code is BT-4471.</p>'", False),                                        # the rest only moved down, and the button got an outline
+    ("out.innerHTML = '<h2>Booked</h2><p>Your code is BT-4471.</p>'; s.style.background = '#c00'", True),           # a mark without words appeared in what moved
+    ("f.style.border = '3px solid red'", True),                                                                     # a field marked as wrong
+    ("go.style.background = 'green'", True),
+    ("s.style.background = '#c00'", True)])
+def test_what_only_moved_is_no_news_but_a_mark_without_words_is(site, action, seen):
+    action = "const [out, s, f, go] = ['out', 's', 'f', 'go'].map(i => document.getElementById(i)); " + action
+    told = use(site, LOOK, lambda: page(site, SHOP.replace("ACTION", action)), ("look_at_tab", {"start_over": True}), act({"do": "click", "name": "Reserve"}))[-1]
+    assert ("without readable text" in told[1]) == seen, told[1]
+
+
+def test_the_next_entry_is_told_with_what_it_has_in_common(site):
+    """Two requests in a row with the same item: left out, the second one would seem to have none."""
+    cards = """const all = [['R-1', 'Mug', 'broken', '3'], ['R-2', 'Mug', 'late', '9'], ['R-3', 'Mug', 'late', '12']]; let k = 0;
+        document.body.innerHTML = '<div id=c></div><button id=ok>Approve</button><p>Rules of the desk</p>'; const c = document.getElementById('c');
+        const show = () => c.innerHTML = ['Number', 'Item', 'Reason', 'Days'].map((n, i) => `<p>${n}: ${all[k][i]}</p>`).join(''); show(); document.getElementById('ok').onclick = () => { k++; show(); }; 1"""
+    told = use(site, LOOK, lambda: page(site, cards), ("look_at_tab", {"start_over": True}), *[act({"do": "click", "name": "Approve"})] * 2)
+    assert all(f'"{w}"' in told[-2][1] for w in ("Number: R-2", "Item: Mug", "Reason: late", "Days: 9"))
+    assert all(f'"{w}"' in told[-1][1] for w in ("Number: R-3", "Item: Mug", "Reason: late", "Days: 12"))

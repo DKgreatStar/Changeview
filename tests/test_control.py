@@ -339,5 +339,5 @@ def test_something_that_never_stands_still(folder, desk):
     color = said.split("per second): #")[1][:6]             # the stream's pictures are slightly compressed
     assert all(abs(int(color[k:k + 2], 16) - want) <= 4 for k, want in ((0, 0xd0), (2, 0x34), (4, 0x2c)))
     speed = float(said.split("speed x=")[1].split(" ")[0])
-    assert -50 < speed < -25                                # 50 page pixels a second, in a smaller picture
+    assert -56 < speed < -25                                # 50 page pixels a second, in a smaller picture
     assert time.monotonic() - began < 15

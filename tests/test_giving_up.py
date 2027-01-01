@@ -32,8 +32,8 @@ def text(answer) -> str:
 
 def test_four_answers_without_news(site):
     dead, live = act(press("Dead button")), act(press("Live button"))
-    said = [text(a) for a in use(site, LOOK, dead, dead, dead, live, dead, dead, dead, dead, dead, live)]      # the first press shows a frame around the button, which is news
-    assert ["nothing on the page changed" in s for s in said] == [False] * 9 + [True, False]
+    said = [text(a) for a in use(site, LOOK, dead, dead, dead, live, dead, dead, dead, dead, dead, live)]      # the frame around a button that was pressed is no news
+    assert ["nothing on the page changed" in s for s in said] == [False] * 8 + [True, True, False]
 
 
 def test_an_error_page_is_named_once(site):

@@ -99,7 +99,9 @@ READ = r"""(() => {
       const had = out.length; most = 1590; add(e, 'text', line.replace(/\s+/g, ' ').trim(), '', r.getBoundingClientRect()); most = 400; if (out.length === had) put.clear(); }
     for (const c of all) if (c.nodeType === 1 && !put.has(c)) walk(c); };
   walk(document.body);
-  return {items: out, width: W, below: Math.round(document.documentElement.scrollHeight - H - scrollY), status: (performance.getEntriesByType('navigation')[0] || {}).responseStatus || 0, loaded: performance.timeOrigin, above: Math.round(scrollY)};
+  let on = document.activeElement; while (on?.shadowRoot?.activeElement) on = on.shadowRoot.activeElement;
+  const ring = on && on !== document.body && /^(BUTTON|A|SUMMARY)$/.test(on.tagName.toUpperCase()) ? on.getBoundingClientRect() : null;      // browsers draw an outline around it
+  return {items: out, focus: ring && [ring.left, ring.top, ring.width, ring.height], width: W, below: Math.round(document.documentElement.scrollHeight - H - scrollY), status: (performance.getEntriesByType('navigation')[0] || {}).responseStatus || 0, loaded: performance.timeOrigin, above: Math.round(scrollY)};
 })()""".replace("DEEP", DEEP).replace("HINT", HINT).replace("SECRET", SECRET)
 
 FIND = r"""((name, near, value, which, number) => {
@@ -291,6 +293,7 @@ def read_page(link, picture_width: int, scale: float) -> dict:
     for i in page["items"]:
         i["name"], i["extra"] = i["name"][:MOST_NAME * 4 if i["kind"] == "text" else MOST_NAME], i["extra"][:MOST_STATE]
         i["x"], i["y"], i["box"] = round(i["x"] * k), round(i["y"] * k), [v * k for v in i["box"]]
+    page["focus"] = page.get("focus") and [v * k for v in page["focus"]]
     page["below"], page["above"] = round(page["below"] * k), round(page["above"] * k)
     return page
 
