@@ -16,18 +16,20 @@ screenshot at every step. It sends the page or screen once, then only text and w
 
 Same task, same AI model. ChangeView used fewer tokens and cost less in every row below, and was as accurate or better in nine of them.
 
-| Task | Right: screenshots | Right: ChangeView | Tokens: screenshots | Tokens: ChangeView | Price: screenshots | Price: ChangeView | Saved |
-|---|---|---|---|---|---|---|---|
-| Filling in long forms on real websites | 42 of 42 fields | 42 of 42 fields | 543 K | **50 K** | $0.020 | **$0.0053** | **74%** |
-| Looking things up on 16 real websites | 32 of 32 | 31 of 32 | 2.1 M | **706 K** | $0.093 | **$0.040** | **57%** |
-| Using calculators on real websites | 3 of 3 | 3 of 3 | 310 K | **117 K** | $0.015 | **$0.0070** | **54%** |
-| Clicking and typing in test web pages, per task | 12 of 12 | 12 of 12 | 288 K | **34 K** | $0.010 | **$0.0021** | **80%** |
-| Finding planted bugs in web apps | 24 of 48 | **28 of 48** | 9.3 M | **6.0 M** | $0.223 | **$0.180** | **20%** |
-| Reading Explorer, Excel, Word and PowerPoint | 88 of 88 | 88 of 88 | 247 K | **196 K** | $0.017 | **$0.012** | **28%** |
-| Reading captions in short videos | 61 of 62 | 61 of 62 | 202 K | **198 K** | $0.028 | **$0.014** | **49%** |
-| One question about a YouTube video, 5 to 24 minutes | 15 of 18 | **17 of 18** | 468 K | **184 K** | $0.069 | **$0.025** | **64%** |
-| One question about a video of over 90 minutes | 11 of 20 | **20 of 20** | 1.01 M | **230 K** | $0.142 | **$0.030** | **79%** |
-| A long chat about a video of 80 minutes or more | 64.8 of 72 | **66.8 of 72** | 1.94 M | **1.57 M** | $0.44 | **$0.10** | **77%** |
+Each cell reads screenshots → **ChangeView**.
+
+| Task | Accuracy | Tokens | Price | Saved |
+|---|---|---|---|---|
+| Filling in long forms on real sites | 42 of 42 → **42 of 42** | 543 K → **50 K** | $0.020 → **$0.0053** | **74%** |
+| Looking things up on 16 real sites | 32 of 32 → **31 of 32** | 2.1 M → **706 K** | $0.093 → **$0.040** | **57%** |
+| Using calculators on real sites | 3 of 3 → **3 of 3** | 310 K → **117 K** | $0.015 → **$0.0070** | **54%** |
+| Clicking through test pages, per task | 12 of 12 → **12 of 12** | 288 K → **34 K** | $0.010 → **$0.0021** | **80%** |
+| Finding planted bugs in web apps | 24 of 48 → **28 of 48** | 9.3 M → **6.0 M** | $0.223 → **$0.180** | **20%** |
+| Reading Explorer, Excel, Word, PowerPoint | 88 of 88 → **88 of 88** | 247 K → **196 K** | $0.017 → **$0.012** | **28%** |
+| Reading captions in short videos | 61 of 62 → **61 of 62** | 202 K → **198 K** | $0.028 → **$0.014** | **49%** |
+| A question about a 5 to 24 minute video | 15 of 18 → **17 of 18** | 468 K → **184 K** | $0.069 → **$0.025** | **64%** |
+| A question about a 90+ minute video | 11 of 20 → **20 of 20** | 1.01 M → **230 K** | $0.142 → **$0.030** | **79%** |
+| A long chat about an 80+ minute video | 64.8 of 72 → **66.8 of 72** | 1.94 M → **1.57 M** | $0.44 → **$0.10** | **77%** |
 
 <sub>Measured with Claude Haiku 5.5 on the whole job, including everything the AI rereads and writes. "Screenshots" is our own computer-use style setup: the same AI
 gets a full picture at every step. For YouTube and long videos it gets pictures at even intervals with the subtitles, and for the long chats also the whole transcript.
