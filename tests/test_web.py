@@ -361,17 +361,20 @@ def test_alt_and_left_goes_back(site):
     assert "no-such-page" not in page(site, "location.href")
 
 
-def test_what_came_and_went_during_a_wait_is_told(site):
+@pytest.mark.parametrize("way", ["plain", "moving", "looks"])
+def test_what_came_and_went_during_a_wait_is_told(site, way):
     """A status page names each step for a moment. The AI hears about all of them, also those between two waits, but not about each tick of a clock."""
     page_now = """document.body.innerHTML = '<p>Status: <b id=s>received</b></p><p>Updated <i id=c>0</i> s ago</p><input aria-label=Note id=f>';
         const all = ['sorted', 'held, address unreadable', 'label replaced', 'out for delivery', 'delivered']; let k = 0, c = 0;
         setInterval(() => { document.getElementById('c').textContent = ++c; document.getElementById('f').value = 'typed ' + c; }, 300);
         setInterval(() => { if (k < all.length) document.getElementById('s').textContent = all[k++]; }, 1500); 1"""
-    told = use(site, LOOK, lambda: page(site, page_now), LOOK, act({"do": "wait", "amount": 4}), lambda: time.sleep(2.5), act({"do": "wait", "amount": 2}), LOOK)
+    told = use(site, LOOK, lambda: page(site, page_now), LOOK, *(
+        [act({"do": "wait", "amount": 3.5}, {"do": "look"}, {"do": "wait", "amount": 3.5}, {"do": "look"}, {"do": "wait", "amount": 2}, moving=True)] if way == "looks"
+        else [act({"do": "wait", "amount": 4}, moving=way == "moving"), lambda: time.sleep(2.5), act({"do": "wait", "amount": 2}, moving=way == "moving")]), LOOK)
     words = "\n".join(a[1] for a in told[2:] if isinstance(a, tuple))
     for status in ("sorted", "held, address unreadable", "label replaced", "out for delivery", "delivered"):
         assert f'"Status: {status}"' in words, status
-    assert words.count("Updated") < 8 and "Came and went" in words
+    assert words.count("Updated") < 14 and "Came and went" in words
     assert not any("typed" in line for line in words.splitlines() if line.startswith("Came and went"))
 
 

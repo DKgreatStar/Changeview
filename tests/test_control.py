@@ -1,5 +1,6 @@
 """Acting in a tab and measuring a page: small pieces first, then a real browser when there is one."""
 
+import contextlib
 import functools
 import http.server
 import socket
@@ -61,9 +62,10 @@ def open_desk(tmp_path_factory, page, title):
     program = browser.open_browser(f"http://127.0.0.1:{web.server_port}/", port, home / "profile",
                                    ("--headless=new", "--window-size=1280,800"))
     try:
-        for _ in range(100):
-            if any(t.title == title for t in browser.list_tabs(port)):
-                break
+        for _ in range(300):                   # a busy computer can take long to start a browser
+            with contextlib.suppress(BrowserProblem):
+                if any(t.title == title for t in browser.list_tabs(port)):
+                    break
             time.sleep(0.1)
         yield {"allow_browser": True, "allow_control": True, "browser_port": port}
     finally:

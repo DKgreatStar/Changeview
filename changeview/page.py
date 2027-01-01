@@ -232,7 +232,7 @@ NOTE = r"""(() => { const K = Symbol.for('changeview notes'), w = window; if (w[
 NOTED = r"""(() => { const st = window[Symbol.for('changeview notes')]; if (!st) return null; const now = st.lines(), gone = t => !now.has(t); let came = [...st.came].filter(gone);
   came = came.filter((t, i) => !came.some((o, j) => j > i && o.startsWith(t)) && ![...now].some(o => o.startsWith(t)));
   const like = t => t.replace(/\d+/g, '0'), many = {}; came.forEach(t => many[like(t)] = (many[like(t)] || 0) + 1);
-  const got = {came: came.filter(t => many[like(t)] < 4), was: st.was.filter(t => gone(t) && !st.came.has(t))}; st.off(); return got; })()"""
+  const ticks = new Set([...now].map(like)), got = {came: came.filter(t => many[like(t)] < 4), was: st.was.filter(t => gone(t) && !st.came.has(t) && !(/\d/.test(t) && ticks.has(like(t))))}; st.off(); return got; })()"""
 
 
 def came_and_went(link, known: set[str], go_on: bool) -> list[str]:

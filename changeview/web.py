@@ -6,6 +6,7 @@ for one. This is a server of its own with four tools, because the text of every 
 
 from __future__ import annotations
 
+import contextlib
 import os
 import re
 import shutil
@@ -98,6 +99,7 @@ class WebHands(Hands):
         self.zoom = picture_width / (link._run("innerWidth") or picture_width)      # picture pixels for one page pixel
         self.scale, self.map = small_scale, whole_map
         self.looks, self.overviews = [], []    # each with the number of actions before it
+        self.passed, self.known = [], set()    # what came and went before each look, and what the AI was told is on the page
         self.shown = 0                         # find steps that said what stands around the words
 
     def take(self, step: WebStep) -> str:
@@ -126,6 +128,9 @@ class WebHands(Hands):
 
     def take_all(self, steps: list[WebStep]) -> tuple[list[str], list[float]]:
         link, notes, starts, began = self.link, [], [], time.monotonic()
+        waits = any(s.do == "wait" for s in steps)
+        if waits:
+            ask_again(link, NOTE)
         for number, step in enumerate(steps):
             if time.monotonic() - began > MOST_ACTING:
                 notes.append(f"STOPPED to answer in time. The last {len(steps) - number} steps were not done yet; send them again")
@@ -134,6 +139,8 @@ class WebHands(Hands):
                 link.listen(0.02 if link.signs else 0.15)
                 until_still(link, 4.0)
                 self.looks.append((len(notes), link.picture(), read_page(link, self.width, self.scale)))
+                self.passed.append(came_and_went(link, self.known, waits))
+                self.known |= {i["name"] for i in self.looks[-1][2]["items"]}
                 continue
             if step.do == "find":
                 said, there = self.search(step, began)
@@ -333,8 +340,8 @@ def beside(order: list, new: set) -> set:
     """What belongs to the same card or entry as the new things: between them, and the next few lines above and below."""
     at = [n for n, k in enumerate(order) if k in new]
     first, last, plain = at[0], at[-1], lambda n: 0 <= n < len(order) and order[n][0] in ("text", "row")
-    for _ in range(4):
-        first, last = first - plain(first - 1), last + plain(last + 1)
+    for _ in range(4):                         # a heading begins an entry, so what stands above it belongs to something else
+        first, last = first - (order[first][0] != "heading" and plain(first - 1)), last + plain(last + 1)
     return set(order[first:last + 1])
 
 
@@ -863,23 +870,24 @@ def build_web_server(browser_port: int = browser.PORT, config: Config | None = N
         view, width, meanwhile = tab_view.view, before.shape[1], []
 
         def work(link: browser.TabLink):
-            if moving:                         # it never stands still, so there is nothing to wait for
-                return steps_in(link)
-            with calm.watched(link):
+            # A page that never stands still has nothing to wait for
+            with contextlib.nullcontext() if moving else calm.watched(link):
                 done = steps_in(link)
-                meanwhile[:] = came_and_went(link, view.texts(), any(s.do == "wait" for s in steps))
+                meanwhile[:] = came_and_went(link, done[0].known, any(s.do == "wait" for s in steps))
                 return done
 
         def steps_in(link: browser.TabLink):
             if notebook:
                 link.checking = True
                 hands = checks.CheckHands(link, width, scale, view.map, notebook)
+                hands.known = view.texts()
                 outcome = hands.run(steps, moving)
                 now, hands.told = read_page(link, width, scale), any(isinstance(n, checks.Said) for n in outcome.notes)
                 outcome.notes = checks.numbered(outcome.notes, [(after, seen) for after, _, seen in hands.looks] + [(len(outcome.notes), now)])
                 hands.measured = checks.measure(link, outcome.final, scale, now, notebook)
                 return hands, outcome, now
             hands = WebHands(link, width, scale, view.map)
+            hands.known = view.texts()
             outcome = hands.run(steps, moving)
             return hands, outcome, read_page(link, width, scale)
         (hands, outcome, page), extra = perform(found, browser_port, reported, answer_boxes, work, tab_view)
@@ -888,8 +896,8 @@ def build_web_server(browser_port: int = browser.PORT, config: Config | None = N
         find = find + [s.text for s in steps if s.do == "find"]
         # First what the page is like now: what showed while another page came up is only named
         told, turned = [], False
-        for after, image, seen_page in hands.looks:
-            told.append(f"Look after action {after}:")
+        for (after, image, seen_page), passed in zip(hands.looks, hands.passed):
+            told += [f"Look after action {after}:", *passed]
             told += [a for a in tab_view.tell(found.id, image, seen_page, False, True, find, bool(hands.shown))
                      if not isinstance(a, str) or not a.startswith("Everything else")]
             turned |= view.turned
