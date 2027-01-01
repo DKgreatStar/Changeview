@@ -5,6 +5,7 @@
 ChangeView is an MCP server that lets Claude and other AI apps use websites, watch videos and read screens without sending a new
 screenshot at every step. It sends the page or screen once, then only text and what changed.
 
+[![tests](https://github.com/DKgreatStar/Changeview/actions/workflows/tests.yml/badge.svg)](https://github.com/DKgreatStar/Changeview/actions/workflows/tests.yml)
 ![Python 3.12+](https://img.shields.io/badge/python-3.12%2B-blue)
 [![License: Apache 2.0](https://img.shields.io/badge/license-Apache%202.0-blue)](LICENSE)
 
