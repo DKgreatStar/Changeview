@@ -271,6 +271,8 @@ questions were about something only seen, twelve about something said:
 | **Only the parts that fit** | **17** | **$0.0248** | **$0.0104** |
 | 48 even pictures and the subtitles | 15 | $0.0694 | $0.0458 |
 
+Tokens for the 18 chats: **184,266** against 467,638.
+
 - With a picture every 8 seconds instead of 48, three videos cost $0.41 for the task below. Video mode 0.12 did them for $0.037.
 - Asked for a whole description and 10 answers at once, 0.13 is about 18% cheaper than 0.12, with the same points (81.0 and 81.1 of 101, two rounds).
   Much of that price is the AI's own writing, which no tool can make smaller.

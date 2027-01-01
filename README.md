@@ -5,36 +5,34 @@
 ChangeView is an MCP server that lets Claude and other AI apps use websites, watch videos and read screens without sending a new
 screenshot at every step. It sends the page or screen once, then only text and what changed.
 
-[![tests](https://github.com/DKgreatStar/Changeview/actions/workflows/tests.yml/badge.svg)](https://github.com/DKgreatStar/Changeview/actions/workflows/tests.yml)
 ![Python 3.12+](https://img.shields.io/badge/python-3.12%2B-blue)
 [![License: Apache 2.0](https://img.shields.io/badge/license-Apache%202.0-blue)](LICENSE)
 
-![A booking form is filled in and sent. ChangeView answers with about 1,500 tokens, screenshots would take about 4,800](docs/demo.gif)
+![Booking a room in four steps, screenshots on the left and ChangeView on the right: 4,784 tokens against 1,542](docs/demo.gif)
 
-<sub>Real answers from ChangeView 0.15 on a sample booking page. Token counts are estimates.</sub>
+<sub>Real answers from ChangeView 0.15 on a sample booking page. Token counts are estimates of what each step sends to the AI.</sub>
 
 ## Benchmarks
 
-Same task, same AI model, same accuracy, lower price.
+Same task, same AI model. ChangeView used fewer tokens and cost less in every row below, and was as accurate or better in nine of them.
 
-| Task | Accuracy | Screenshots | ChangeView | Saved |
-|---|---|---|---|---|
-| Filling in long forms on real websites | 42 of 42 fields, both | $0.0204 | **$0.0053** | **74%** |
-| Using calculators on real websites | 3 of 3, both | $0.0152 | **$0.0070** | **54%** |
-| Reading captions in short videos | 61 of 62, both | $0.0280 | **$0.0143** | **49%** |
-| Looking things up on real websites | 16 of 16, both | $0.0374 | **$0.0171** | **54%** |
-| Reading real desktop apps (Explorer, Excel, Word, PowerPoint) | 88 of 88, both | $0.0165 | **$0.0119** | **28%** |
+| Task | Right: screenshots | Right: ChangeView | Tokens: screenshots | Tokens: ChangeView | Price: screenshots | Price: ChangeView | Saved |
+|---|---|---|---|---|---|---|---|
+| Filling in long forms on real websites | 42 of 42 fields | 42 of 42 fields | 543 K | **50 K** | $0.020 | **$0.0053** | **74%** |
+| Looking things up on 16 real websites | 32 of 32 | 31 of 32 | 2.1 M | **706 K** | $0.093 | **$0.040** | **57%** |
+| Using calculators on real websites | 3 of 3 | 3 of 3 | 310 K | **117 K** | $0.015 | **$0.0070** | **54%** |
+| Clicking and typing in test web pages, per task | 12 of 12 | 12 of 12 | 288 K | **34 K** | $0.010 | **$0.0021** | **80%** |
+| Finding planted bugs in web apps | 24 of 48 | **28 of 48** | 9.3 M | **6.0 M** | $0.223 | **$0.180** | **20%** |
+| Reading Explorer, Excel, Word and PowerPoint | 88 of 88 | 88 of 88 | 247 K | **196 K** | $0.017 | **$0.012** | **28%** |
+| Reading captions in short videos | 61 of 62 | 61 of 62 | 202 K | **198 K** | $0.028 | **$0.014** | **49%** |
+| One question about a YouTube video, 5 to 24 minutes | 15 of 18 | **17 of 18** | 468 K | **184 K** | $0.069 | **$0.025** | **64%** |
+| One question about a video of over 90 minutes | 11 of 20 | **20 of 20** | 1.01 M | **230 K** | $0.142 | **$0.030** | **79%** |
+| A long chat about a video of 80 minutes or more | 64.8 of 72 | **66.8 of 72** | 1.94 M | **1.57 M** | $0.44 | **$0.10** | **77%** |
 
-**Finding bugs in web apps.** In two web apps with planted bugs, checking mode found **28 of 48** and screenshots 24, for **20% less** money and with 36% fewer
-tokens. In that test it took about 6 minutes per app instead of 2 and a half. Version 0.15 has since cut the time its tools need to a third.
-
-**Long videos.** The usual cheap way is to send pictures at even intervals together with the subtitles. On five YouTube videos of 5 to 24 minutes, one question
-per chat cost **64% less** with video mode, with 17 of 18 answers right against 15. Questions about something only seen cost **77% less**. On two videos of over
-90 minutes it answered **20 of 20** against 11, for **79% less**. For videos of 80 minutes and more, a chat of 24 questions cost $0.02 to $0.06 instead of $0.14 to $0.16, with accuracy within about a point.
-
-<sub>Price of the whole job with Claude Haiku 5.5, one run per task for forms, calculators and captions, two for lookups and desktop apps, one to three per long video. ChangeView is
-strongest on forms, lookups and long recordings. The caption reader was improved on the same three videos it is measured on here. [All benchmarks](docs/TESTS.md) covers the method and every task tested, including the ones where
-screenshots did as well or better.</sub>
+<sub>Measured with Claude Haiku 5.5 on the whole job, including everything the AI rereads and writes. "Screenshots" is our own computer-use style setup: the same AI
+gets a full picture at every step. For YouTube and long videos it gets pictures at even intervals with the subtitles, and for the long chats also the whole transcript.
+Most rows are one or two runs per task. Lookups, bug finding and captions take ChangeView longer than screenshots. In fast games, and for describing how a drawing is made step by step, plain pictures did as well or better.
+[All benchmarks](docs/TESTS.md) has every test, the method and the versions.</sub>
 
 ## Features
 
