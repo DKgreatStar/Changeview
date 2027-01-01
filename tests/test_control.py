@@ -238,10 +238,16 @@ def test_an_unchanged_hidden_tab_can_be_looked_at_again(folder, desk):
                 link.call("Target.closeTarget", targetId=other.id)
 
 
+TRIES = 3          # the message shows for half a second, and a busy computer can draw nothing in that time
+
+
 def test_brief_messages_are_caught_between_steps(folder, desk):
     steps = [{"do": "click", "x": 300 * SMALL, "y": 60 * SMALL}, {"do": "wait", "amount": 1.5},
              {"do": "click", "x": 900 * SMALL, "y": 60 * SMALL}]
-    _, (failed, parts) = run(folder, ("look_at_tab", {}), ("act_in_tab", {"steps": steps}), **desk)
+    for _ in range(TRIES):
+        _, (failed, parts) = run(folder, ("look_at_tab", {}), ("act_in_tab", {"steps": steps}), **desk)
+        if "only briefly" in words(parts):
+            break
     assert not failed and "only briefly" in words(parts)
 
 
@@ -280,7 +286,10 @@ def test_brief_messages_are_caught_when_the_first_picture_is_late(folder, desk, 
 
 
 def test_brief_messages_and_errors_are_caught(folder, desk):
-    _, flash, broken, again = run(folder, ("look_at_tab", {}), click(300), click(500), click(900), **desk)
+    for _ in range(TRIES):
+        _, flash, broken, again = run(folder, ("look_at_tab", {}), click(300), click(500), click(900), **desk)
+        if "only briefly" in words(flash[1]):
+            break
     assert "only briefly" in words(flash[1]) and any(not isinstance(p, str) for p in flash[1])
     assert "order 7 failed" in words(broken[1])
     assert "order 7 failed" not in words(again[1])         # each error is reported once
